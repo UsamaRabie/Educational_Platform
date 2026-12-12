@@ -125,12 +125,12 @@ export const Navbar = () => {
       <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8">
         <div className="flex items-center justify-between h-16">
           {/* Logo */}
-          <Link to={getBrandLink()} className="flex items-center gap-2.5 shrink-0">
-            <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-[#C8802E] flex items-center justify-center text-white shadow-2xs">
+          <Link to={getBrandLink()} className="flex items-center gap-2.5 min-w-0 shrink">
+            <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-[#C8802E] flex items-center justify-center text-white shadow-2xs shrink-0">
               <GraduationCap className="w-5 h-5 sm:w-6 sm:h-6" />
             </div>
-            <div>
-              <span className="text-lg sm:text-xl font-black text-[#C8802E] block leading-tight">
+            <div className="min-w-0">
+              <span className="text-sm sm:text-xl font-black text-[#C8802E] block leading-tight whitespace-nowrap truncate">
                 {t('platformName')}
               </span>
               <span className="hidden sm:block text-[11px] text-[#999999] font-medium leading-none">
@@ -163,7 +163,7 @@ export const Navbar = () => {
           )}
 
           {/* Actions on Desktop & Mobile */}
-          <div className="flex items-center gap-2 sm:gap-3">
+          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
             {/* Language Switcher */}
             <button
               onClick={toggleLanguage}
@@ -193,7 +193,7 @@ export const Navbar = () => {
 
                 {/* Notifications Dropdown */}
                 {showNotifications && (
-                  <div className="absolute left-0 sm:left-auto right-0 sm:right-auto mt-2 w-80 sm:w-96 bg-[#FFFFFF] rounded-2xl shadow-xl border border-[#E8E8E8] overflow-hidden z-50 animate-in fade-in">
+                  <div className="fixed left-3 right-3 top-16 w-auto sm:absolute sm:left-0 sm:right-auto sm:top-auto sm:mt-2 sm:w-96 bg-[#FFFFFF] rounded-2xl shadow-xl border border-[#E8E8E8] overflow-hidden z-50 animate-in fade-in">
                     <div className="p-3 bg-[#F7F7F7] border-b border-[#E8E8E8] flex items-center justify-between">
                       <span className="font-bold text-xs text-[#111111] flex items-center gap-1.5">
                         <Bell className="w-3.5 h-3.5 text-[#C8802E]" />
@@ -296,7 +296,7 @@ export const Navbar = () => {
                 </button>
               </div>
             ) : (
-              <div className="flex items-center gap-2">
+              <div className="hidden sm:flex items-center gap-2">
                 <Link
                   to="/login"
                   className="px-3.5 py-2 text-xs font-bold text-[#111111] hover:text-[#C8802E] transition"

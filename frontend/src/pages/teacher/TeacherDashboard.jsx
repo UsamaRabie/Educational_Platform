@@ -505,7 +505,9 @@ export const TeacherDashboard = () => {
                     </div>
                     <p className="text-xs text-[#999999] mt-0.5">
                       الطالب: <span className="font-bold text-[#111111]">{b.studentId?.name}</span>
-                      {b.studentId?.phone && ` (${b.studentId.phone})`}
+                      {b.studentId?.phone && (
+                        <span dir="ltr" className="inline-block"> ({b.studentId.phone})</span>
+                      )}
                     </p>
                     <div className="flex flex-wrap items-center gap-3 text-xs text-[#999999] mt-1 font-medium">
                       <span className="flex items-center gap-1">

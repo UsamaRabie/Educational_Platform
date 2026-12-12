@@ -155,11 +155,11 @@ export const TeacherLessons = () => {
           </p>
         </div>
 
-        {/* Tabs container scrollable on mobile */}
-        <div className="flex p-1 bg-white border border-[#E8E8E8] rounded-xl shadow-sm text-xs font-bold gap-1 overflow-x-auto max-w-full no-scrollbar">
+        {/* Tabs: 2x2 grid on phones, single row from sm up */}
+        <div className="grid grid-cols-2 gap-1 p-1 bg-white border border-[#E8E8E8] rounded-xl shadow-sm text-[11px] sm:text-xs font-bold sm:flex sm:flex-nowrap w-full sm:w-auto">
           <button
             onClick={() => setActiveTab('upcoming')}
-            className={`px-3 sm:px-3.5 py-2 rounded-lg transition shrink-0 ${activeTab === 'upcoming'
+            className={`px-2 sm:px-3.5 py-2 rounded-lg transition w-full sm:w-auto ${activeTab === 'upcoming'
                 ? 'bg-[#C8802E] text-white shadow-sm'
                 : 'text-[#111111] hover:text-[#C8802E]'
               }`}
@@ -168,7 +168,7 @@ export const TeacherLessons = () => {
           </button>
           <button
             onClick={() => setActiveTab('pending')}
-            className={`px-3 sm:px-3.5 py-2 rounded-lg transition shrink-0 ${activeTab === 'pending'
+            className={`px-2 sm:px-3.5 py-2 rounded-lg transition w-full sm:w-auto ${activeTab === 'pending'
                 ? 'bg-[#C8802E] text-white shadow-sm'
                 : 'text-[#111111] hover:text-[#C8802E]'
               }`}
@@ -177,7 +177,7 @@ export const TeacherLessons = () => {
           </button>
           <button
             onClick={() => setActiveTab('completed')}
-            className={`px-3 sm:px-3.5 py-2 rounded-lg transition shrink-0 ${activeTab === 'completed'
+            className={`px-2 sm:px-3.5 py-2 rounded-lg transition w-full sm:w-auto ${activeTab === 'completed'
                 ? 'bg-[#C8802E] text-white shadow-sm'
                 : 'text-[#111111] hover:text-[#C8802E]'
               }`}
@@ -186,7 +186,7 @@ export const TeacherLessons = () => {
           </button>
           <button
             onClick={() => setActiveTab('all')}
-            className={`px-3 sm:px-3.5 py-2 rounded-lg transition shrink-0 ${activeTab === 'all'
+            className={`px-2 sm:px-3.5 py-2 rounded-lg transition w-full sm:w-auto ${activeTab === 'all'
                 ? 'bg-[#C8802E] text-white shadow-sm'
                 : 'text-[#111111] hover:text-[#C8802E]'
               }`}
@@ -246,15 +246,19 @@ export const TeacherLessons = () => {
                               ? 'حجز مؤكد ومقبول'
                               : b.status === 'completed'
                                 ? 'مكتمل ومودع'
-                                : b.status === 'cancelled'
-                                  ? 'ملغي'
-                                  : b.status}
+                                : b.status === 'in_progress'
+                                  ? 'الحصة جارية الآن 🟢'
+                                  : b.status === 'cancelled'
+                                    ? 'ملغي'
+                                    : b.status}
                         </span>
                       </div>
 
                       <p className="text-xs text-[#999999]">
                         الطالب: <span className="font-semibold text-[#111111]">{b.studentId?.name}</span>
-                        {b.studentId?.phone && ` (${b.studentId.phone})`}
+                        {b.studentId?.phone && (
+                          <span dir="ltr" className="inline-block"> ({b.studentId.phone})</span>
+                        )}
                       </p>
 
                       <div className="flex flex-wrap items-center gap-4 text-xs text-[#999999] pt-1">

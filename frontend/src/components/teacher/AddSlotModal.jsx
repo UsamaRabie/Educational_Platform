@@ -146,7 +146,7 @@ export const AddSlotModal = ({ isOpen, onClose, dayName, onAddSlot, existingSlot
                       : 'bg-[#F7F7F7] border-[#E8E8E8] text-[#111111] hover:border-[#C8802E]/40'
                   }`}
                 >
-                  :{m}
+                  <span dir="ltr" className="inline-block">:{m}</span>
                 </button>
               ))}
             </div>

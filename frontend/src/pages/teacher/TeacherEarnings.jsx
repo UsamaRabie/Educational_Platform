@@ -293,6 +293,7 @@ export const TeacherEarnings = () => {
                         value={iban}
                         onChange={(e) => setIban(e.target.value)}
                         placeholder="SA..."
+                        dir="ltr"
                         className="w-full bg-[#F7F7F7] border border-[#E8E8E8] rounded-xl p-2.5 text-xs font-mono font-bold text-[#111111] focus:outline-none focus:border-[#C8802E]"
                       />
                     </div>

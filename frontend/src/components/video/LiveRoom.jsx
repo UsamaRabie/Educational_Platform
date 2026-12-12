@@ -571,17 +571,17 @@ export const LiveRoom = () => {
       className="min-h-screen bg-slate-950 text-slate-100 flex flex-col overflow-hidden"
     >
       {/* Top Bar */}
-      <header className="h-14 bg-slate-900/90 border-b border-slate-800 px-4 flex items-center justify-between shrink-0">
-        <div className="flex items-center gap-3">
-          <div className="flex items-center gap-2">
-            <span className="w-2.5 h-2.5 rounded-full bg-[#34A853] animate-pulse" />
-            <h1 className="font-bold text-sm text-slate-100">{t('liveClassroom')}</h1>
+      <header className="min-h-14 bg-slate-900/90 border-b border-slate-800 px-3 sm:px-4 py-2 flex items-center justify-between gap-2 shrink-0">
+        <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="w-2.5 h-2.5 rounded-full bg-[#34A853] animate-pulse shrink-0" />
+            <h1 className="font-bold text-xs sm:text-sm text-slate-100 truncate">{t('liveClassroom')}</h1>
           </div>
-          <span className="hidden sm:inline-block px-2.5 py-0.5 rounded-full bg-slate-800 text-slate-400 text-xs">
+          <span className="hidden md:inline-block px-2.5 py-0.5 rounded-full bg-slate-800 text-slate-400 text-xs shrink-0">
             {roomId}
           </span>
           <span
-            className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+            className={`hidden sm:inline-flex shrink-0 px-2 py-0.5 rounded-full text-[10px] font-bold ${
               connectionStatus === 'connected'
                 ? 'bg-[#34A853]/20 text-[#34A853] border border-[#34A853]/30'
                 : 'bg-[#C8802E]/20 text-[#C8802E] border border-[#C8802E]/30'
@@ -592,13 +592,13 @@ export const LiveRoom = () => {
         </div>
 
         {/* Timer */}
-        <div className="flex items-center gap-2 px-3 py-1 rounded-xl bg-slate-800 border border-slate-700 text-xs font-mono font-bold text-[#C8802E]">
+        <div className="flex items-center gap-2 px-2 sm:px-3 py-1 rounded-xl bg-slate-800 border border-slate-700 text-xs font-mono font-bold text-[#C8802E] shrink-0">
           <Clock className="w-3.5 h-3.5" />
           <span>{formatTimer(elapsedSeconds)}</span>
         </div>
 
         {/* Right Header Action Buttons */}
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
           {/* Temporary Leave */}
           <button
             type="button"
@@ -607,8 +607,7 @@ export const LiveRoom = () => {
             title="مغادرة القاعة مؤقتاً (يمكنك العودة إلى الدرس لاحقاً)"
           >
             <LogOut className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">مغادرة مؤقتة</span>
-          </button>
+            <span className="hidden sm:inline">مغادرة مؤقتة</span>          </button>
 
           {/* End Lesson Permanently: only the teacher (or an admin) may end and settle the lesson */}
           {(roleInRoom === 'teacher' || user?.role === 'admin') && (
@@ -619,7 +618,7 @@ export const LiveRoom = () => {
               title="إنهاء الحصة نهائياً واعتمادها"
             >
               <PhoneOff className="w-3.5 h-3.5" />
-              <span>إنهاء الحصة</span>
+              <span className="hidden sm:inline">إنهاء الحصة</span>
             </button>
           )}
         </div>
@@ -657,7 +656,7 @@ export const LiveRoom = () => {
             </div>
 
             {/* Local Video Picture-in-Picture */}
-            <div className="absolute top-3 right-3 w-40 sm:w-48 aspect-video bg-slate-950 rounded-xl overflow-hidden border-2 border-slate-700 shadow-xl">
+            <div className="absolute top-3 right-3 w-28 sm:w-48 aspect-video bg-slate-950 rounded-xl overflow-hidden border-2 border-slate-700 shadow-xl">
               <video
                 ref={localVideoRef}
                 autoPlay
@@ -665,7 +664,7 @@ export const LiveRoom = () => {
                 muted
                 className="w-full h-full object-cover"
               />
-              <div className="absolute bottom-1 right-2 bg-black/60 px-1.5 py-0.5 rounded text-[10px] text-white">
+              <div className="absolute bottom-1 left-1 right-1 bg-black/60 px-1.5 py-0.5 rounded text-[10px] text-white truncate text-center">
                 أنت ({user?.name})
               </div>
             </div>

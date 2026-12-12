@@ -213,7 +213,9 @@ export const StudentLessons = () => {
                                 ? 'مكتمل'
                                 : b.status === 'cancelled'
                                   ? 'ملغي'
-                                  : b.status}
+                                  : b.status === 'in_progress'
+                                    ? 'الحصة جارية الآن 🟢'
+                                    : b.status}
                         </span>
                       </div>
 
@@ -260,13 +262,13 @@ export const StudentLessons = () => {
                     {(b.status === 'confirmed' || b.status === 'in_progress') && (
                       <button
                         onClick={() => navigate(`/live/room/${b.meetingRoomId}`)}
-                        className={`flex-1 md:flex-initial px-4 py-2.5 rounded-xl text-white text-xs font-bold shadow-sm flex items-center justify-center gap-1.5 transition ${b.status === 'in_progress'
+                        className={`order-first md:order-none w-full md:w-auto px-4 py-2.5 rounded-xl text-white text-xs font-bold shadow-sm flex items-center justify-center gap-1.5 transition ${b.status === 'in_progress'
                             ? 'bg-[#34A853] hover:bg-[#2d9147]'
                             : 'bg-[#C8802E] hover:bg-[#B36E22]'
                           }`}
                       >
-                        <Video className="w-4 h-4" />
-                        <span>
+                        <Video className="w-4 h-4 shrink-0" />
+                        <span className="whitespace-nowrap">
                           {b.status === 'in_progress' ? 'العودة لقاعة الدرس (الحصة جارية 🟢)' : t('joinLiveLesson')}
                         </span>
                       </button>
