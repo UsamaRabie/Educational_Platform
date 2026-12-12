@@ -324,6 +324,24 @@ const seed = async () => {
       bio: 'إدارة العمليات والرقابة العامة على المنصة',
     });
 
+    // Seeded teachers get a generated initials avatar (distinct colour each) so
+    // the demo listing shows five different people instead of one shared photo.
+    // It is a plain data-URI string in the same `avatar` field the app already
+    // reads, so nothing else has to change.
+    const initialsAvatar = (name, color) => {
+      const words = String(name)
+        .replace(/^[^\p{L}]+/u, '')
+        .split(/\s+/)
+        .filter((word) => word && word !== 'بن' && word !== 'بنت');
+      // One clear letter from the first name: Arabic digraphs built from "بن"/"ال" read badly.
+      const initials = words[0]?.[0] || 'م';
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160" viewBox="0 0 160 160">`
+        + `<rect width="160" height="160" rx="36" fill="${color}"/>`
+        + `<text x="80" y="84" font-family="Tahoma, Arial, sans-serif" font-size="62" font-weight="700" `
+        + `fill="#FFFFFF" text-anchor="middle" dominant-baseline="middle">${initials}</text></svg>`;
+      return `data:image/svg+xml;base64,${Buffer.from(svg, 'utf8').toString('base64')}`;
+    };
+
     // Approved Teacher: Ahmed
     const teacherAhmed = await User.create({
       name: 'أحمد بن خالد بن عبدالعزيز المنصور',
@@ -333,7 +351,7 @@ const seed = async () => {
       role: 'teacher',
       status: 'active',
       bio: 'معلم أول لمادتي الرياضيات والفيزياء، حاصل على جائزة التميز في التدريس وتقديم دورات التحصيلي والقدرات لأكثر من 8 سنوات.',
-      avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150',
+      avatar: initialsAvatar('أحمد بن خالد بن عبدالعزيز المنصور', '#7C3AED'),
     });
 
     await TeacherProfile.create({
@@ -633,7 +651,7 @@ const seed = async () => {
     // 8. Teachers and activity for the badge ladder
     // Each tier needs at least one teacher with real data behind it, so the
     // listing visibly sorts by badge: expert, top rated, trusted, rising, new.
-    const createTeacher = async ({ name, email, headline, bio, isApproved, courseIds, stageIds, experienceYears }) => {
+    const createTeacher = async ({ name, email, headline, bio, isApproved, courseIds, stageIds, experienceYears, avatarColor }) => {
       const user = await User.create({
         name,
         email,
@@ -641,6 +659,7 @@ const seed = async () => {
         role: 'teacher',
         status: 'active',
         bio,
+        avatar: initialsAvatar(name, avatarColor),
       });
 
       await TeacherProfile.create({
@@ -725,6 +744,7 @@ const seed = async () => {
     const teacherKhalid = await createTeacher({
       name: 'خالد بن سعد الدوسري',
       email: 'teacher.khalid@alm.com',
+      avatarColor: '#0F766E',
       experienceYears: 7,
       headline: 'معلم كيمياء للمرحلة الثانوية',
       bio: 'خبرة سبع سنوات في تدريس الكيمياء والتحضير لاختبارات التحصيلي.',
@@ -736,6 +756,7 @@ const seed = async () => {
     const teacherMona = await createTeacher({
       name: 'منى بنت فهد العتيبي',
       email: 'teacher.mona@alm.com',
+      avatarColor: '#2563EB',
       experienceYears: 2,
       headline: 'معلمة لغة إنجليزية للمرحلة المتوسطة',
       bio: 'معلمة جديدة على المنصة، متخصصة في تأسيس اللغة الإنجليزية للمتوسط.',
@@ -747,6 +768,7 @@ const seed = async () => {
     const teacherReem = await createTeacher({
       name: 'ريم بنت ماجد الحربي',
       email: 'teacher.reem@alm.com',
+      avatarColor: '#DB2777',
       experienceYears: 3,
       headline: 'معلمة أحياء للمرحلة الثانوية',
       bio: 'معتمدة حديثاً على المنصة، تبدأ رحلتها بأول الدروس هذا الشهر.',
@@ -771,6 +793,7 @@ const seed = async () => {
     const teacherFatima = await createTeacher({
       name: 'فاطمة بنت يوسف الشهري',
       email: 'teacher.fatima@alm.com',
+      avatarColor: '#C8802E',
       experienceYears: 9,
       headline: 'معلمة رياضيات للمرحلة الثانوية',
       bio: 'متخصصة في الرياضيات والتحضير لاختبارات القدرات، بتقييمات عالية من الطلاب.',
