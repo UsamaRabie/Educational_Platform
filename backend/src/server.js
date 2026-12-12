@@ -7,6 +7,7 @@ import dotenv from 'dotenv';
 import morgan from 'morgan';
 import helmet from 'helmet';
 import path from 'path';
+import fs from 'fs';
 import { fileURLToPath } from 'url';
 
 import { assertStartupEnv, getClientOrigins } from './config/env.js';
@@ -116,6 +117,31 @@ app.get('/api/health', (req, res) => {
     service: 'Alm Tutoring Platform API',
   });
 });
+
+// Optional: serve the built single-page app from this same server, so the app,
+// its API, uploads and the socket share one origin. A service worker and an
+// installable manifest both need a real https origin, and same-origin also keeps
+// the session cookie and CSRF header working without any cross-site setup.
+// Enable with SERVE_CLIENT=true (the build must exist at frontend/dist).
+const CLIENT_DIST = path.resolve(__dirname, '../../frontend/dist');
+if (process.env.SERVE_CLIENT === 'true' && fs.existsSync(path.join(CLIENT_DIST, 'index.html'))) {
+  app.use(
+    express.static(CLIENT_DIST, {
+      index: false,
+      setHeaders: (res, filePath) => {
+        // The service worker must never be cached, or a new build cannot take over.
+        if (filePath.endsWith('sw.js')) res.setHeader('Cache-Control', 'no-cache');
+      },
+    })
+  );
+  // Any non-API GET falls back to index.html so client-side routes deep-link.
+  app.get('*', (req, res, next) => {
+    if (req.path.startsWith('/api') || req.path.startsWith('/uploads') || req.path.startsWith('/socket.io')) {
+      return next();
+    }
+    res.sendFile(path.join(CLIENT_DIST, 'index.html'));
+  });
+}
 
 app.use(notFound);
 

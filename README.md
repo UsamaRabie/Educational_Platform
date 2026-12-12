@@ -180,3 +180,27 @@ CLOUDINARY_API_SECRET=your-api-secret
 - `GET /api/upload/documents/:id` يتحقق من الهوية: صاحب الملف (المعلم الذي رفعه) أو المدير فقط يحصل على تحويل (302) إلى رابط موقَّع؛ أي مستخدم آخر يرجع 403، وبدون تسجيل دخول يرجع 401. لإرجاع الرابط كـ JSON بدل التحويل: `?json=1`.
 - **الرابط الموقَّع نفسه لا تنتهي صلاحيته تلقائياً** في Cloudinary: التوقيع شرط لفتح الملف، لكن من يحصل على الرابط يستطيع فتحه لاحقاً. لذلك لا يُسلَّم الرابط إلا لطالب مصرح له في تلك اللحظة، ولا يُحفظ ولا يُشارك. إن أردت رابطاً ينتهي بعد دقائق فذلك عبر `private_download_url` (بلا كاش وباستهلاك مضاعف للنطاق) أو تفعيل Token-based Authentication على الحساب، وكلاهما قرار على مستوى الحساب.
 - لتخزين صورة عامة (صورة الملف الشخصي) أرسل الحقل `purpose=avatar` مع نفس الطلب، فتعود بنفس السلوك القديم (رابط Cloudinary عام).
+
+
+---
+
+## 📱 تطبيق الويب القابل للتثبيت (PWA) — التشغيل من الجوال بدون متجر تطبيقات
+
+المنصة تُثبَّت على شاشة الجوال الرئيسية وتُفتح كتطبيق مستقل بدون شريط المتصفح:
+
+- `frontend/public/manifest.json`: الاسم، الاسم المختصر، أيقونات 192 و512 (وصيغة maskable)، `display: standalone`، `start_url`، `theme_color`، والاختصارات.
+- `frontend/public/icons/`: أيقونات PNG (192، 512، maskable، وأيقونة Apple بحجم 180).
+- `frontend/index.html`: وسوم iOS (`apple-mobile-web-app-capable`، `apple-touch-icon`، `theme-color`) و`viewport-fit=cover`.
+- `frontend/public/sw.js`: Service Worker يخزّن هيكل التطبيق فقط (بدون أي استجابات API) ويسجَّل في نسخة الإنتاج فقط من `frontend/src/main.jsx`.
+
+### التشغيل على أصل واحد (مطلوب للتثبيت)
+
+التثبيت يحتاج أصل HTTPS حقيقي، لذلك يقدّم الخادم نفسه واجهة التطبيق مع الـ API:
+
+```bash
+npm run build                      # يبني frontend/dist
+cd backend
+SERVE_CLIENT=true NODE_ENV=production npm start   # http://localhost:5000 يقدّم التطبيق والـ API معاً
+```
+
+مع `SERVE_CLIENT=true` يخدم Express ملفات `frontend/dist`، وأي مسار غير `/api` أو `/uploads` أو `/socket.io` يرجع `index.html` (حتى تعمل روابط الصفحات الداخلية). عند النشر خلف نطاق حقيقي، وجّه النطاق إلى منفذ الخادم مع شهادة HTTPS — عندها تظهر أيقونة التثبيت في Chrome، ويعمل «إضافة إلى الشاشة الرئيسية» في Safari على الآيفون.
