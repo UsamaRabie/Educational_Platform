@@ -107,7 +107,8 @@ export const AdminLogin = () => {
           </button>
         </form>
 
-        {/* Quick Fill for Admin */}
+        {/* Quick Fill for Admin (development builds only) */}
+        {import.meta.env.DEV && (
         <div className="pt-3 border-t border-[#E8E8E8]">
           <button
             type="button"
@@ -118,6 +119,7 @@ export const AdminLogin = () => {
             <span>تعبئة سريعة لحساب المدير (admin@alm.com)</span>
           </button>
         </div>
+        )}
 
         {/* Back Link */}
         <div className="text-center pt-2">

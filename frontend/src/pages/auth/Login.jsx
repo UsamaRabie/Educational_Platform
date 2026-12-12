@@ -227,7 +227,8 @@ export const Login = () => {
           </button>
         </form>
 
-        {/* Quick Demo Switcher */}
+        {/* Quick Demo Switcher (development builds only - never shipped to production) */}
+        {import.meta.env.DEV && (
         <div className="pt-3 border-t border-[#E8E8E8] space-y-2">
           <div className="flex items-center gap-1.5 text-[11px] font-bold text-[#999999] justify-center">
             <Sparkles className="w-3.5 h-3.5 text-[#C8802E]" />
@@ -253,6 +254,7 @@ export const Login = () => {
             </button>
           </div>
         </div>
+        )}
 
         {/* Dedicated Admin Portal Link */}
         <div className="pt-2 text-center border-t border-[#E8E8E8]">

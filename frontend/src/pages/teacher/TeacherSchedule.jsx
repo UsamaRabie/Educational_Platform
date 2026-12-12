@@ -269,7 +269,7 @@ export const TeacherSchedule = () => {
             className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-[#C8802E] hover:bg-[#B36E22] text-white font-bold text-xs shadow-sm flex items-center justify-center gap-2 transition disabled:opacity-50"
           >
             {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-            <span>{saving ? 'جاري الحفظ في DB...' : 'حفظ فوري للتغييرات'}</span>
+            <span>{saving ? 'جاري الحفظ...' : 'حفظ فوري للتغييرات'}</span>
           </button>
         </div>
       </div>
@@ -409,13 +409,13 @@ export const TeacherSchedule = () => {
           {saving ? (
             <>
               <Loader2 className="w-4 h-4 animate-spin text-[#C8802E] shrink-0" />
-              <span className="font-bold text-[#C8802E]">جاري المزامنة والحفظ في DB...</span>
+              <span className="font-bold text-[#C8802E]">جاري الحفظ...</span>
             </>
           ) : (
             <>
               <CheckCircle className="w-4 h-4 text-[#34A853] shrink-0" />
               <div>
-                <span className="font-bold text-[#111111] block">كافة التغييرات محفوظة في DB</span>
+                <span className="font-bold text-[#111111] block">كافة التغييرات محفوظة</span>
                 {lastSavedTime && (
                   <span className="text-[10px] text-[#999999] block">آخر مزامنة: {lastSavedTime}</span>
                 )}

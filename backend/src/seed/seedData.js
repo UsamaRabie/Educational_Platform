@@ -563,6 +563,17 @@ const seed = async () => {
       meetingRoomId: 'alm-room-seed-math-01',
     });
 
+    await LiveSession.create({
+      bookingId: completedBooking._id,
+      roomId: completedBooking.meetingRoomId,
+      teacherId: teacherAhmed._id,
+      studentId: studentOmar._id,
+      status: 'completed',
+      actualStartTime: new Date(new Date().setHours(16, 0, 0, 0)),
+      actualEndTime: new Date(new Date().setHours(17, 0, 0, 0)),
+      durationSeconds: 3600,
+    });
+
     await Review.create({
       bookingId: completedBooking._id,
       studentId: studentOmar._id,
@@ -577,7 +588,7 @@ const seed = async () => {
     const tomorrow = new Date();
     tomorrow.setDate(tomorrow.getDate() + 1);
 
-    await Booking.create({
+    const upcomingBooking = await Booking.create({
       bookingReference: 'ALM-BKG-2026-002',
       studentId: studentOmar._id,
       teacherId: teacherAhmed._id,
@@ -595,6 +606,14 @@ const seed = async () => {
       status: 'confirmed',
       studentNotes: 'شرح قوانين نيوتن وتطبيقات الحركة وقوانين الجاذبية',
       meetingRoomId: 'alm-room-seed-phys-02',
+    });
+
+    await LiveSession.create({
+      bookingId: upcomingBooking._id,
+      roomId: upcomingBooking.meetingRoomId,
+      teacherId: teacherAhmed._id,
+      studentId: studentOmar._id,
+      status: 'scheduled',
     });
 
     console.log('Seeding completed successfully!');
