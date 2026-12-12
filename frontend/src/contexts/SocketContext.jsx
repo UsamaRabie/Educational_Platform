@@ -43,8 +43,14 @@ export const SocketProvider = ({ children }) => {
   const [unreadCount, setUnreadCount] = useState(0);
   const [activeToast, setActiveToast] = useState(null);
 
-  // Initialize Socket connection
+  // Initialize Socket connection (authenticated with the signed-in user's token)
   useEffect(() => {
+    const token = localStorage.getItem('alm_token');
+    if (!token) {
+      setSocket(null);
+      return undefined;
+    }
+
     const socketUrl =
       import.meta.env.VITE_BACKEND_URL ||
       (typeof window !== 'undefined' && window.location.port === '5173'
@@ -54,6 +60,7 @@ export const SocketProvider = ({ children }) => {
     const socketInstance = io(socketUrl, {
       transports: ['websocket', 'polling'],
       withCredentials: true,
+      auth: { token },
       reconnection: true,
       reconnectionAttempts: 15,
       reconnectionDelay: 1000,
@@ -72,7 +79,8 @@ export const SocketProvider = ({ children }) => {
     return () => {
       socketInstance.disconnect();
     };
-  }, []);
+    // Reconnect with the new token whenever the signed-in user changes.
+  }, [user?._id]);
 
   // Request browser Web Notification permission
   useEffect(() => {
@@ -84,7 +92,7 @@ export const SocketProvider = ({ children }) => {
   // Fetch initial notifications and join personal user channel
   useEffect(() => {
     if (socket && user?._id) {
-      socket.emit('join_user_channel', user._id);
+      socket.emit('join_user_channel');
 
       const fetchNotifications = async () => {
         try {

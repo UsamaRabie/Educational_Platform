@@ -14,9 +14,9 @@ import {
   CheckCircle,
 } from 'lucide-react';
 
-const GOOGLE_CLIENT_ID =
-  import.meta.env.VITE_GOOGLE_CLIENT_ID ||
-  '73649502595-29kg9hukl39hhh861cjvbu54qjqfeuv5.apps.googleusercontent.com';
+// The Google client id comes from configuration only; there is no hardcoded
+// fallback and no way to sign in with Google without a verified credential.
+const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID || '';
 
 export const Login = () => {
   const { login, loginWithGoogle } = useAuth();
@@ -31,8 +31,6 @@ export const Login = () => {
 
   // Google modal state
   const [showGoogleModal, setShowGoogleModal] = useState(false);
-  const [googleEmail, setGoogleEmail] = useState('');
-  const [googleName, setGoogleName] = useState('');
   const [googleRole, setGoogleRole] = useState('teacher');
 
   // Initialize Google Identity Services
@@ -116,53 +114,6 @@ export const Login = () => {
         setPendingNotice(true);
       }
       setError(err.message || 'فشل تسجيل الدخول');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleGoogleSubmit = async (e) => {
-    e.preventDefault();
-    if (!googleEmail) return;
-    setLoading(true);
-    setError('');
-    try {
-      const res = await loginWithGoogle({
-        email: googleEmail,
-        name: googleName || googleEmail.split('@')[0],
-        role: googleRole,
-        googleId: `google_${Date.now()}`,
-      });
-      setShowGoogleModal(false);
-      if (res.user.role === 'teacher') {
-        navigate('/teacher/dashboard');
-      } else {
-        navigate('/student/dashboard');
-      }
-    } catch (err) {
-      setError(err.message || 'فشل تسجيل الدخول عبر Google');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleFastGoogle = async (sampleEmail, sampleName, role) => {
-    setLoading(true);
-    setError('');
-    try {
-      const res = await loginWithGoogle({
-        email: sampleEmail,
-        name: sampleName,
-        role: role,
-        googleId: `google_oauth_${sampleEmail.replace(/[^a-zA-Z0-9]/g, '_')}`,
-      });
-      if (res.user.role === 'teacher') {
-        navigate('/teacher/dashboard');
-      } else {
-        navigate('/student/dashboard');
-      }
-    } catch (err) {
-      setError(err.message || 'فشل تسجيل الدخول عبر Google');
     } finally {
       setLoading(false);
     }
@@ -323,7 +274,7 @@ export const Login = () => {
         </div>
       </div>
 
-      {/* Google Login Simulation & Direct Selection Modal */}
+      {/* Google sign-in unavailable notice: no manual email entry, no fake accounts */}
       {showGoogleModal && (
         <div className="fixed inset-0 bg-[#111111]/40 backdrop-blur-xs z-50 flex items-center justify-center p-4">
           <div className="bg-[#FFFFFF] rounded-2xl p-6 max-w-sm w-full space-y-5 shadow-lg border border-[#E8E8E8]">
@@ -349,95 +300,18 @@ export const Login = () => {
                 </svg>
               </div>
               <h3 className="text-base font-black text-[#111111]">خدمة Google Identity</h3>
-              <p className="text-xs text-[#999999]">اختر حساباً أو أدخل بريدك الإلكتروني</p>
-            </div>
-
-            {/* Fast 1-Click Google Options */}
-            <div className="space-y-2">
-              <button
-                type="button"
-                onClick={() => handleFastGoogle('noura.teacher.google@gmail.com', 'أ. نورة الغامدي (معلم عبر Google)', 'teacher')}
-                className="w-full text-right p-3 rounded-xl border border-[#C8802E]/30 bg-[#FAF3EA] hover:bg-[#F5E4CE] transition flex items-center justify-between"
-              >
-                <div>
-                  <div className="text-xs font-black text-[#111111]">أ. نورة الغامدي (Google)</div>
-                  <div className="text-[11px] text-[#999999]">noura.teacher.google@gmail.com</div>
-                  <div className="text-[10px] text-[#C8802E] font-bold mt-0.5">معلم (استكمال بيانات المعلم)</div>
-                </div>
-                <span className="text-xs font-bold text-[#C8802E] px-2 py-0.5 bg-[#FFFFFF] rounded-lg border border-[#C8802E]/20">معلم</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => handleFastGoogle('faisal.student.google@gmail.com', 'فيصل القحطاني (طالب عبر Google)', 'student')}
-                className="w-full text-right p-3 rounded-xl border border-[#E8E8E8] bg-[#F7F7F7] hover:bg-[#E8E8E8] transition flex items-center justify-between"
-              >
-                <div>
-                  <div className="text-xs font-black text-[#111111]">فيصل القحطاني (Google)</div>
-                  <div className="text-[11px] text-[#999999]">faisal.student.google@gmail.com</div>
-                </div>
-                <span className="text-xs font-bold text-[#111111] px-2 py-0.5 bg-[#FFFFFF] rounded-lg border border-[#E8E8E8]">طالب</span>
-              </button>
-            </div>
-
-            <div className="border-t border-[#E8E8E8] pt-3">
-              <form onSubmit={handleGoogleSubmit} className="space-y-3">
-                <div className="text-[11px] font-bold text-[#111111]">أو تسجيل بحساب Gmail خاص بك:</div>
-                <input
-                  type="email"
-                  required
-                  value={googleEmail}
-                  onChange={(e) => setGoogleEmail(e.target.value)}
-                  placeholder="yourname@gmail.com"
-                  className="w-full bg-[#F7F7F7] border border-[#E8E8E8] rounded-xl px-3 py-2 text-xs text-[#111111] focus:outline-none focus:border-[#C8802E]"
-                />
-                <input
-                  type="text"
-                  value={googleName}
-                  onChange={(e) => setGoogleName(e.target.value)}
-                  placeholder="اسمك الكامل"
-                  className="w-full bg-[#F7F7F7] border border-[#E8E8E8] rounded-xl px-3 py-2 text-xs text-[#111111] focus:outline-none focus:border-[#C8802E]"
-                />
-                <div className="flex gap-2 text-xs font-bold">
-                  <label className={`flex-1 py-1.5 text-center rounded-lg border cursor-pointer ${googleRole === 'teacher' ? 'bg-[#FAF3EA] border-[#C8802E] text-[#C8802E] font-black' : 'border-[#E8E8E8] text-[#999999]'}`}>
-                    <input
-                      type="radio"
-                      name="role"
-                      value="teacher"
-                      checked={googleRole === 'teacher'}
-                      onChange={() => setGoogleRole('teacher')}
-                      className="hidden"
-                    />
-                    معلم
-                  </label>
-                  <label className={`flex-1 py-1.5 text-center rounded-lg border cursor-pointer ${googleRole === 'student' ? 'bg-[#FAF3EA] border-[#C8802E] text-[#C8802E] font-black' : 'border-[#E8E8E8] text-[#999999]'}`}>
-                    <input
-                      type="radio"
-                      name="role"
-                      value="student"
-                      checked={googleRole === 'student'}
-                      onChange={() => setGoogleRole('student')}
-                      className="hidden"
-                    />
-                    طالب
-                  </label>
-                </div>
-                <button
-                  type="submit"
-                  disabled={loading}
-                  className="w-full py-2.5 rounded-xl bg-[#C8802E] text-white font-bold text-xs hover:bg-[#B36E22] transition"
-                >
-                  {loading ? 'جاري الدخول...' : 'متابعة الدخول بحساب Google'}
-                </button>
-              </form>
+              <p className="text-xs text-[#999999] leading-relaxed">
+                تعذّر فتح نافذة تسجيل الدخول من Google في هذا المتصفح. سجّل بالبريد الإلكتروني وكلمة المرور، أو افتح
+                الصفحة في متصفح آخر وأعد المحاولة.
+              </p>
             </div>
 
             <button
               type="button"
               onClick={() => setShowGoogleModal(false)}
-              className="w-full py-1 text-center text-xs text-[#999999] hover:text-[#111111] font-bold"
+              className="w-full py-2.5 rounded-xl bg-[#C87F2E] text-white font-bold text-xs hover:bg-[#B36E22] transition"
             >
-              إلغاء
+              حسناً
             </button>
           </div>
         </div>

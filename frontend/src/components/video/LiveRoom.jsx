@@ -610,16 +610,18 @@ export const LiveRoom = () => {
             <span className="hidden sm:inline">مغادرة مؤقتة</span>
           </button>
 
-          {/* End Lesson Permanently */}
-          <button
-            type="button"
-            onClick={() => setIsEndModalOpen(true)}
-            className="px-3.5 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold transition flex items-center gap-1.5 shadow-md shadow-rose-600/30"
-            title="إنهاء الحصة نهائياً واعتمادها"
-          >
-            <PhoneOff className="w-3.5 h-3.5" />
-            <span>إنهاء الحصة</span>
-          </button>
+          {/* End Lesson Permanently: only the teacher (or an admin) may end and settle the lesson */}
+          {(roleInRoom === 'teacher' || user?.role === 'admin') && (
+            <button
+              type="button"
+              onClick={() => setIsEndModalOpen(true)}
+              className="px-3.5 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold transition flex items-center gap-1.5 shadow-md shadow-rose-600/30"
+              title="إنهاء الحصة نهائياً واعتمادها"
+            >
+              <PhoneOff className="w-3.5 h-3.5" />
+              <span>إنهاء الحصة</span>
+            </button>
+          )}
         </div>
       </header>
 
