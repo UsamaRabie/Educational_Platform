@@ -124,3 +124,26 @@ npm run frontend
 ```bash
 npm run test:integration
 ```
+
+---
+
+## ☁️ إعداد رفع الملفات (Cloudinary)
+
+رفع الملفات (شهادات المعلم، الصور) يمر عبر `POST /api/upload`، ولا يقبل إلا حساب معلم أو مدير. الملف يُخزَّن أولاً في مجلد مؤقت على الخادم (`backend/uploads`)، ثم يُرفع إلى Cloudinary في المجلد `alm_platform`، ويُعاد في الاستجابة `url` العام للملف مع `publicId`.
+
+المتغيرات المطلوبة في `backend/.env`:
+
+```env
+CLOUDINARY_CLOUD_NAME=your-cloud-name
+CLOUDINARY_API_KEY=your-api-key
+CLOUDINARY_API_SECRET=your-api-secret
+```
+
+- القيم من لوحة Cloudinary: **Settings → API Keys** (اختر الـ product environment ثم انسخ Cloud name و API key و API secret).
+- لا تُرفع هذه القيم إلى المستودع أبداً: `backend/.env` مستثنى في `.gitignore`، و`backend/.env.example` يحتوي أسماء المتغيرات فقط.
+- بدون هذه المتغيرات يبدأ الخادم بشكل طبيعي، لكن كل عملية رفع ترجع 500 مع رسالة فشل الرفع.
+
+### حدود الخطة المجانية (Free plan)
+- الخطة المجانية: 25 credit شهرياً، وحجم الملف الواحد في التطبيق محدود بـ 10MB (multer).
+- **ملفات PDF/ZIP لا تُسلَّم افتراضياً** على الخطة المجانية: الرفع ينجح ويُعاد `publicId`، لكن فتح رابط الـ PDF يرجع `401 deny or ACL failure`. لتفعيل التسليم: **Settings → Security → "Allow delivery of PDF and ZIP files"**.
+- الصور (PNG / JPEG / WebP) تعمل بدون أي تفعيل إضافي.
