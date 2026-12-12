@@ -48,6 +48,30 @@ async function run() {
   const teacherToken = tReg.token;
   const teacherUser = tReg.user;
 
+  // Teachers must be approved before students can book with them, so approve the
+  // test teacher through the admin API exactly like a real admin would.
+  const adminLogin = await request('/auth/admin-login', {
+    method: 'POST',
+    body: JSON.stringify({
+      email: 'admin@alm.com',
+      password: process.env.SEED_ADMIN_PASSWORD || 'password123',
+    }),
+  });
+  const adminToken = adminLogin.token;
+  const pendingApps = await request('/admin/teacher-applications?status=pending', {
+    headers: { Authorization: `Bearer ${adminToken}` },
+  });
+  const testApp = (pendingApps.data || []).find(
+    (app) => String(app.userId?._id || app.userId) === String(teacherUser._id)
+  );
+  if (testApp) {
+    await request(`/admin/teacher-applications/${testApp._id}/review`, {
+      method: 'PUT',
+      headers: { Authorization: `Bearer ${adminToken}` },
+      body: JSON.stringify({ status: 'approved' }),
+    });
+  }
+
   // 2. Fetch stage and course
   console.log('2. Fetching stage & course...');
   const stagesRes = await request('/education/stages');

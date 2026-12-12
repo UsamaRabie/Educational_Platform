@@ -6,16 +6,24 @@ import { StudentProfile } from '../models/StudentProfile.js';
 import { TeacherApplication } from '../models/TeacherApplication.js';
 import { TeacherWallet } from '../models/TeacherWallet.js';
 import { logAudit } from '../services/auditService.js';
+import { getJwtSecret } from '../config/env.js';
+import { isNonEmptyString } from '../middleware/validate.js';
 
-const googleClient = new OAuth2Client(
-  process.env.GOOGLE_CLIENT_ID || '73649502595-29kg9hukl39hhh861cjvbu54qjqfeuv5.apps.googleusercontent.com'
-);
+// Google sign-in only works when the client id is configured; there is no
+// hardcoded fallback, and no token is ever issued without a verified credential.
+const getGoogleClient = () => {
+  const clientId = process.env.GOOGLE_CLIENT_ID;
+  if (!clientId) return null;
+  return { client: new OAuth2Client(clientId), clientId };
+};
 
 const generateToken = (id) => {
-  return jwt.sign({ id }, process.env.JWT_SECRET || 'your-super-secret-jwt-key-change-in-production', {
-    expiresIn: process.env.JWT_EXPIRE || '30d',
+  return jwt.sign({ id }, getJwtSecret(), {
+    expiresIn: process.env.JWT_EXPIRE || '7d',
   });
 };
+
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 // @desc Register user (Student or Teacher)
 // @route POST /api/auth/register
@@ -36,6 +44,21 @@ export const register = async (req, res, next) => {
       stages,
       courses,
     } = req.body;
+
+    if (!isNonEmptyString(name) || !isNonEmptyString(email) || !isNonEmptyString(password)) {
+      return res.status(400).json({
+        success: false,
+        message: 'الاسم والبريد الإلكتروني وكلمة المرور مطلوبة / Name, email and password are required',
+      });
+    }
+
+    if (!EMAIL_PATTERN.test(String(email).trim())) {
+      return res.status(400).json({ success: false, message: 'البريد الإلكتروني غير صالح / Invalid email address' });
+    }
+
+    if (String(password).length < 6) {
+      return res.status(400).json({ success: false, message: 'كلمة المرور قصيرة جداً / Password is too short' });
+    }
 
     const existingUser = await User.findOne({ email: email.toLowerCase() });
     if (existingUser) {
@@ -144,7 +167,7 @@ export const login = async (req, res, next) => {
   try {
     const { email, password } = req.body;
 
-    if (!email || !password) {
+    if (!isNonEmptyString(email) || !isNonEmptyString(password)) {
       return res.status(400).json({
         success: false,
         message: 'يرجى إدخال البريد الإلكتروني وكلمة المرور / Please provide email and password',
@@ -213,7 +236,7 @@ export const adminLogin = async (req, res, next) => {
   try {
     const { email, password } = req.body;
 
-    if (!email || !password) {
+    if (!isNonEmptyString(email) || !isNonEmptyString(password)) {
       return res.status(400).json({
         success: false,
         message: 'يرجى إدخال البريد الإلكتروني وكلمة المرور للإدارة',
@@ -260,52 +283,71 @@ export const adminLogin = async (req, res, next) => {
 // @route POST /api/auth/google
 export const googleLogin = async (req, res, next) => {
   try {
-    let { email, name, avatar, googleId, role = 'student', credential } = req.body;
+    const { credential, role: requestedRole } = req.body || {};
 
-    // Verify Google ID Token if provided by Google Sign-In
-    if (credential) {
-      try {
-        const ticket = await googleClient.verifyIdToken({
-          idToken: credential,
-          audience: process.env.GOOGLE_CLIENT_ID || '73649502595-29kg9hukl39hhh861cjvbu54qjqfeuv5.apps.googleusercontent.com',
-        });
-        const payload = ticket.getPayload();
-        if (payload) {
-          email = payload.email;
-          name = payload.name || name;
-          avatar = payload.picture || avatar;
-          googleId = payload.sub || googleId;
-        }
-      } catch (verifyErr) {
-        console.warn('Google token verification note:', verifyErr.message);
-        if (!email) {
-          return res.status(401).json({
-            success: false,
-            message: 'فشل التحقق من هوية Google / Invalid Google credential',
-          });
-        }
-      }
-    }
-
-    if (!email) {
-      return res.status(400).json({
+    if (!isNonEmptyString(credential)) {
+      return res.status(401).json({
         success: false,
-        message: 'البريد الإلكتروني من Google مطلوب / Google email is required',
+        message: 'فشل التحقق من هوية Google / A verified Google credential is required',
       });
     }
+
+    const google = getGoogleClient();
+    if (!google) {
+      return res.status(503).json({
+        success: false,
+        message: 'تسجيل الدخول عبر Google غير مفعّل / Google sign-in is not configured',
+      });
+    }
+
+    let payload;
+    try {
+      const ticket = await google.client.verifyIdToken({
+        idToken: credential,
+        audience: google.clientId,
+      });
+      payload = ticket.getPayload();
+    } catch (verifyErr) {
+      console.warn('Google token verification failed:', verifyErr.message);
+      return res.status(401).json({
+        success: false,
+        message: 'فشل التحقق من هوية Google / Invalid Google credential',
+      });
+    }
+
+    // Identity comes only from the verified token payload.
+    if (!payload || !payload.email) {
+      return res.status(401).json({
+        success: false,
+        message: 'فشل التحقق من هوية Google / Invalid Google credential',
+      });
+    }
+
+    if (payload.email_verified === false) {
+      return res.status(401).json({
+        success: false,
+        message: 'بريد Google غير مؤكد / Google email is not verified',
+      });
+    }
+
+    const email = payload.email;
+    const name = payload.name || email.split('@')[0];
+    const avatar = payload.picture || '';
+    const googleId = payload.sub;
+    const role = requestedRole === 'teacher' ? 'teacher' : 'student';
 
     let user = await User.findOne({ email: email.toLowerCase() });
 
     if (!user) {
       // Create new user via Google
       user = await User.create({
-        name: name || email.split('@')[0],
+        name,
         email: email.toLowerCase(),
-        googleId: googleId || `google_${Date.now()}`,
+        googleId,
         authProvider: 'google',
-        role: role === 'teacher' ? 'teacher' : 'student',
+        role,
         status: 'active',
-        avatar: avatar || '',
+        avatar,
       });
 
       if (user.role === 'teacher') {
@@ -329,14 +371,12 @@ export const googleLogin = async (req, res, next) => {
           userId: user._id,
         });
       }
-    } else {
+    } else if (!user.googleId && googleId) {
       // Link googleId if not yet linked
-      if (!user.googleId && googleId) {
-        user.googleId = googleId;
-        user.authProvider = 'google';
-        if (avatar && !user.avatar) user.avatar = avatar;
-        await user.save();
-      }
+      user.googleId = googleId;
+      user.authProvider = 'google';
+      if (avatar && !user.avatar) user.avatar = avatar;
+      await user.save();
     }
 
     if (user.status === 'suspended') {

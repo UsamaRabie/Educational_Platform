@@ -1,6 +1,15 @@
 import { LiveSession } from '../models/LiveSession.js';
 import { Booking } from '../models/Booking.js';
-import { creditTeacherWallet } from '../services/walletService.js';
+import { completeLesson, COMPLETABLE_BOOKING_STATUSES } from '../services/lessonCompletion.js';
+
+// A live session may only be entered or changed by its teacher, its student, or an admin.
+const sessionRole = (session, user) => {
+  const userId = String(user._id);
+  if (String(session.teacherId) === userId) return 'teacher';
+  if (String(session.studentId) === userId) return 'student';
+  if (user.role === 'admin') return 'admin';
+  return null;
+};
 
 // @desc Get or Authorize Live Session for a Room
 // @route GET /api/live/room/:roomId
@@ -63,8 +72,16 @@ export const joinSession = async (req, res, next) => {
       return res.status(404).json({ success: false, message: 'Room not found' });
     }
 
-    const isTeacher = String(session.teacherId) === userId;
-    const isStudent = String(session.studentId) === userId;
+    const role = sessionRole(session, req.user);
+    if (!role) {
+      return res.status(403).json({
+        success: false,
+        message: 'غير مصرح لك بالانضمام إلى هذا الدرس المباشر / Not authorized to join this private session',
+      });
+    }
+
+    const isTeacher = role === 'teacher';
+    const isStudent = role === 'student';
 
     if (isTeacher) {
       session.isTeacherConnected = true;
@@ -100,16 +117,23 @@ export const joinSession = async (req, res, next) => {
 export const leaveSession = async (req, res, next) => {
   try {
     const { roomId } = req.params;
-    const { endLesson } = req.body;
-    const userId = String(req.user._id);
+    const { endLesson } = req.body || {};
 
     const session = await LiveSession.findOne({ roomId });
     if (!session) {
       return res.status(404).json({ success: false, message: 'Room not found' });
     }
 
-    const isTeacher = String(session.teacherId) === userId;
-    const isStudent = String(session.studentId) === userId;
+    const role = sessionRole(session, req.user);
+    if (!role) {
+      return res.status(403).json({
+        success: false,
+        message: 'غير مصرح لك بتعديل هذا الدرس المباشر / Not authorized to update this private session',
+      });
+    }
+
+    const isTeacher = role === 'teacher';
+    const isStudent = role === 'student';
 
     if (isTeacher) {
       session.isTeacherConnected = false;
@@ -122,6 +146,15 @@ export const leaveSession = async (req, res, next) => {
     const shouldComplete = endLesson === true || endLesson === 'true';
 
     if (shouldComplete) {
+      // Ending the lesson is the teacher's (or an admin's) call: it releases the
+      // teacher payout and closes the room for both sides.
+      if (!isTeacher && role !== 'admin') {
+        return res.status(403).json({
+          success: false,
+          message: 'إنهاء الحصة متاح للمعلم فقط / Only the teacher can end the lesson',
+        });
+      }
+
       session.status = 'completed';
       session.actualEndTime = new Date();
 
@@ -129,9 +162,17 @@ export const leaveSession = async (req, res, next) => {
         session.durationSeconds = Math.round((session.actualEndTime - session.actualStartTime) / 1000);
       }
 
-      // Mark booking completed and credit wallet
-      await Booking.findByIdAndUpdate(session.bookingId, { status: 'completed' });
-      await creditTeacherWallet(session.bookingId);
+      await session.save();
+
+      // Marks the booking completed and credits the wallet (single transition,
+      // idempotent per booking).
+      await completeLesson(session.bookingId);
+
+      return res.status(200).json({
+        success: true,
+        message: 'Session updated successfully',
+        data: session,
+      });
     }
 
     await session.save();

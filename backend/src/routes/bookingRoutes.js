@@ -9,10 +9,13 @@ import {
   rejectBooking,
 } from '../controllers/bookingController.js';
 import { protect } from '../middleware/auth.js';
+import { authorize } from '../middleware/roleCheck.js';
 
 const router = express.Router();
 
-router.post('/', protect, createBooking);
+// Only a student account can open a booking (a teacher must not be able to book
+// lessons on someone else's behalf).
+router.post('/', protect, authorize('student'), createBooking);
 router.get('/my', protect, getMyBookings);
 router.get('/:id', protect, getBookingById);
 router.put('/:id/cancel', protect, cancelBooking);

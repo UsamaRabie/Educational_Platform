@@ -9,6 +9,7 @@ import { Course } from '../models/Course.js';
 import { AuditLog } from '../models/AuditLog.js';
 import { Notification } from '../models/Notification.js';
 import { logAudit } from '../services/auditService.js';
+import { escapeRegex, parsePagination } from '../middleware/validate.js';
 
 // @desc Admin Dashboard High-Level Statistics
 // @route GET /api/admin/dashboard-stats
@@ -285,39 +286,51 @@ export const getTeacherApplications = async (req, res, next) => {
   try {
     const { status } = req.query;
     const filter = status ? { status } : {};
+    const { page, limit, skip } = parsePagination(req.query, { defaultLimit: 50, maxLimit: 200 });
 
-    const applications = await TeacherApplication.find(filter)
-      .populate('userId', 'name email phone avatar status bio')
+    const [applications, total] = await Promise.all([
+      TeacherApplication.find(filter)
+        .populate('userId', 'name email phone avatar status bio')
+        .populate('stages')
+        .populate('courses')
+        .populate('reviewedBy', 'name')
+        .sort({ createdAt: -1 })
+        .skip(skip)
+        .limit(limit),
+      TeacherApplication.countDocuments(filter),
+    ]);
+
+    // Attach the teacher profile for this page in a single query instead of one
+    // query per application.
+    const userIds = applications.map((app) => app.userId?._id).filter(Boolean);
+    const profiles = await TeacherProfile.find({ userId: { $in: userIds } })
       .populate('stages')
-      .populate('courses')
-      .populate('reviewedBy', 'name')
-      .sort({ createdAt: -1 });
+      .populate('courses');
+    const profileByUser = new Map(profiles.map((profile) => [String(profile.userId), profile]));
 
-    // Attach latest teacher profile info to applications
-    const enriched = await Promise.all(
-      applications.map(async (app) => {
-        const appObj = app.toObject();
-        const profile = await TeacherProfile.findOne({ userId: app.userId?._id })
-          .populate('stages')
-          .populate('courses');
+    const enriched = applications.map((app) => {
+      const appObj = app.toObject();
+      const profile = profileByUser.get(String(app.userId?._id));
 
-        if (profile) {
-          appObj.teacherProfile = profile;
-          appObj.isProfileComplete = profile.isProfileComplete;
-          appObj.quadrupleName = profile.quadrupleName || appObj.quadrupleName;
-          appObj.graduationYear = profile.graduationYear || appObj.graduationYear;
-          appObj.dateOfBirth = profile.dateOfBirth || appObj.dateOfBirth;
-          appObj.universityDegreeFile = profile.universityDegreeFile || appObj.universityDegreeFile;
-          appObj.coursesCertificatesFile = profile.coursesCertificatesFile || appObj.coursesCertificatesFile;
-          appObj.skills = profile.skills?.length ? profile.skills : appObj.skills;
-        }
-        return appObj;
-      })
-    );
+      if (profile) {
+        appObj.teacherProfile = profile;
+        appObj.isProfileComplete = profile.isProfileComplete;
+        appObj.quadrupleName = profile.quadrupleName || appObj.quadrupleName;
+        appObj.graduationYear = profile.graduationYear || appObj.graduationYear;
+        appObj.dateOfBirth = profile.dateOfBirth || appObj.dateOfBirth;
+        appObj.universityDegreeFile = profile.universityDegreeFile || appObj.universityDegreeFile;
+        appObj.coursesCertificatesFile = profile.coursesCertificatesFile || appObj.coursesCertificatesFile;
+        appObj.skills = profile.skills?.length ? profile.skills : appObj.skills;
+      }
+      return appObj;
+    });
 
     res.status(200).json({
       success: true,
       count: enriched.length,
+      total,
+      page,
+      limit,
       data: enriched,
     });
   } catch (error) {
@@ -424,18 +437,25 @@ export const getAllUsers = async (req, res, next) => {
     if (role) filter.role = role;
     if (status) filter.status = status;
     if (search) {
-      filter.$or = [
-        { name: { $regex: search, $options: 'i' } },
-        { email: { $regex: search, $options: 'i' } },
-        { phone: { $regex: search, $options: 'i' } },
-      ];
+      // Search text is escaped before it reaches the regex engine.
+      const safeSearch = escapeRegex(String(search).trim().slice(0, 100));
+      const searchRegex = new RegExp(safeSearch, 'i');
+      filter.$or = [{ name: searchRegex }, { email: searchRegex }, { phone: searchRegex }];
     }
 
-    const users = await User.find(filter).sort({ createdAt: -1 });
+    const { page, limit, skip } = parsePagination(req.query, { defaultLimit: 50, maxLimit: 200 });
+
+    const [users, total] = await Promise.all([
+      User.find(filter).sort({ createdAt: -1 }).skip(skip).limit(limit),
+      User.countDocuments(filter),
+    ]);
 
     res.status(200).json({
       success: true,
       count: users.length,
+      total,
+      page,
+      limit,
       data: users,
     });
   } catch (error) {
@@ -528,6 +548,7 @@ export const updateUserStatus = async (req, res, next) => {
       return res.status(404).json({ success: false, message: 'User not found' });
     }
 
+    const previousStatus = user.status;
     user.status = status;
     await user.save();
 
@@ -536,7 +557,7 @@ export const updateUserStatus = async (req, res, next) => {
       action: `USER_STATUS_CHANGE_${status.toUpperCase()}`,
       targetType: 'User',
       targetId: user._id,
-      details: { previousStatus: user.status, newStatus: status },
+      details: { previousStatus, newStatus: status },
       req,
     });
 
@@ -560,16 +581,26 @@ export const getAllBookings = async (req, res, next) => {
     if (teacherId) filter.teacherId = teacherId;
     if (studentId) filter.studentId = studentId;
 
-    const bookings = await Booking.find(filter)
-      .populate('studentId', 'name email phone avatar')
-      .populate('teacherId', 'name email phone avatar')
-      .populate('courseId', 'name')
-      .populate('stageId', 'name')
-      .sort({ lessonDate: -1, startTime: -1 });
+    const { page, limit, skip } = parsePagination(req.query, { defaultLimit: 50, maxLimit: 200 });
+
+    const [bookings, total] = await Promise.all([
+      Booking.find(filter)
+        .populate('studentId', 'name email phone avatar')
+        .populate('teacherId', 'name email phone avatar')
+        .populate('courseId', 'name')
+        .populate('stageId', 'name')
+        .sort({ lessonDate: -1, startTime: -1 })
+        .skip(skip)
+        .limit(limit),
+      Booking.countDocuments(filter),
+    ]);
 
     res.status(200).json({
       success: true,
       count: bookings.length,
+      total,
+      page,
+      limit,
       data: bookings,
     });
   } catch (error) {

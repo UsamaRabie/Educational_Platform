@@ -1,12 +1,23 @@
 import jwt from 'jsonwebtoken';
 import { User } from '../models/User.js';
+import { getJwtSecret } from '../config/env.js';
+
+const extractToken = (req) => {
+  if (req.headers.authorization && req.headers.authorization.startsWith('Bearer')) {
+    return req.headers.authorization.split(' ')[1];
+  }
+  return null;
+};
+
+// Resolves the user behind a bearer token, or null when the token is missing/invalid.
+export const resolveUserFromToken = async (token) => {
+  const decoded = jwt.verify(token, getJwtSecret());
+  const user = await User.findById(decoded.id).select('-password');
+  return user || null;
+};
 
 export const protect = async (req, res, next) => {
-  let token;
-
-  if (req.headers.authorization && req.headers.authorization.startsWith('Bearer')) {
-    token = req.headers.authorization.split(' ')[1];
-  }
+  const token = extractToken(req);
 
   if (!token) {
     return res.status(401).json({
@@ -16,9 +27,7 @@ export const protect = async (req, res, next) => {
   }
 
   try {
-    const decoded = jwt.verify(token, process.env.JWT_SECRET || 'super_secret_jwt_key_alm_platform_2026_secure');
-    const user = await User.findById(decoded.id).select('-password');
-
+    const user = await resolveUserFromToken(token);
     if (!user) {
       return res.status(401).json({
         success: false,
@@ -34,11 +43,26 @@ export const protect = async (req, res, next) => {
     }
 
     req.user = user;
-    next();
+    return next();
   } catch (error) {
     return res.status(401).json({
       success: false,
       message: 'رمز الدخول غير صالح أو منتهي الصلاحية / Invalid or expired token',
     });
   }
+};
+
+// Same as protect, but anonymous requests continue without req.user.
+// Used by public endpoints that expose more detail to the owner (or an admin).
+export const optionalProtect = async (req, res, next) => {
+  const token = extractToken(req);
+  if (!token) return next();
+
+  try {
+    const user = await resolveUserFromToken(token);
+    if (user && user.status !== 'suspended') req.user = user;
+  } catch (error) {
+    // ignore invalid tokens on optional auth
+  }
+  return next();
 };

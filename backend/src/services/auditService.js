@@ -4,7 +4,9 @@ export const logAudit = async ({ actorId, action, targetType, targetId, details 
   try {
     let ipAddress = '';
     if (req) {
-      ipAddress = req.headers['x-forwarded-for'] || req.socket?.remoteAddress || '';
+      // req.ip honours the trust proxy setting, so a client cannot spoof its own
+      // address through the X-Forwarded-For header.
+      ipAddress = req.ip || req.socket?.remoteAddress || '';
     }
 
     await AuditLog.create({

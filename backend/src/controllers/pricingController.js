@@ -53,9 +53,34 @@ export const createPricingRule = async (req, res, next) => {
   }
 };
 
+const ALLOWED_PRICING_FIELDS = [
+  'stageId',
+  'gradeId',
+  'courseId',
+  'durationMinutes',
+  'price',
+  'currency',
+  'isActive',
+  'notes',
+];
+
 export const updatePricingRule = async (req, res, next) => {
   try {
-    const rule = await PricingRule.findByIdAndUpdate(req.params.id, req.body, {
+    // Only known fields are copied: the request body is never written onto the document.
+    const updates = {};
+    ALLOWED_PRICING_FIELDS.forEach((field) => {
+      if (req.body[field] !== undefined) updates[field] = req.body[field];
+    });
+
+    if (updates.durationMinutes !== undefined) updates.durationMinutes = Number(updates.durationMinutes);
+    if (updates.price !== undefined) {
+      updates.price = Number(updates.price);
+      if (!Number.isFinite(updates.price) || updates.price < 0) {
+        return res.status(400).json({ success: false, message: 'السعر غير صالح / Invalid price' });
+      }
+    }
+
+    const rule = await PricingRule.findByIdAndUpdate(req.params.id, updates, {
       new: true,
       runValidators: true,
     });
@@ -69,7 +94,7 @@ export const updatePricingRule = async (req, res, next) => {
       action: 'UPDATE_PRICING_RULE',
       targetType: 'PricingRule',
       targetId: rule._id,
-      details: req.body,
+      details: updates,
       req,
     });
 

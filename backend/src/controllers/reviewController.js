@@ -99,9 +99,12 @@ export const createReview = async (req, res, next) => {
 // @route GET /api/reviews/teacher/:teacherId
 export const getTeacherReviews = async (req, res, next) => {
   try {
+    const limit = Math.min(Math.max(Number.parseInt(req.query.limit, 10) || 50, 1), 100);
+
     const reviews = await Review.find({ teacherId: req.params.teacherId })
       .populate('studentId', 'name avatar')
-      .sort({ createdAt: -1 });
+      .sort({ createdAt: -1 })
+      .limit(limit);
 
     res.status(200).json({
       success: true,

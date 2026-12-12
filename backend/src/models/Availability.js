@@ -46,6 +46,7 @@ const availabilitySchema = new mongoose.Schema(
   }
 );
 
-availabilitySchema.index({ teacherId: 1, dayOfWeek: 1 });
+// Exactly one schedule row per teacher per weekday.
+availabilitySchema.index({ teacherId: 1, dayOfWeek: 1 }, { unique: true });
 
 export const Availability = mongoose.model('Availability', availabilitySchema);

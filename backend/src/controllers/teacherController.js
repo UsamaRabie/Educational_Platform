@@ -6,6 +6,31 @@ import { Booking } from '../models/Booking.js';
 import { Review } from '../models/Review.js';
 import { TeacherWallet } from '../models/TeacherWallet.js';
 import { Course } from '../models/Course.js';
+import { isValidObjectId } from '../middleware/validate.js';
+
+// Fields that are only for the teacher themselves and the admin panel:
+// date of birth and the uploaded degree / certificate documents.
+const PRIVATE_PROFILE_FIELDS = ['dateOfBirth', 'universityDegreeFile', 'coursesCertificatesFile', 'quadrupleName'];
+
+const ensureScheduleRows = async (teacherId) => {
+  const existing = await Availability.find({ teacherId }).select('dayOfWeek').lean();
+  const have = new Set(existing.map((row) => row.dayOfWeek));
+
+  for (let day = 0; day <= 6; day += 1) {
+    if (have.has(day)) continue;
+    try {
+      // Idempotent: a unique index on (teacherId, dayOfWeek) plus $setOnInsert
+      // means concurrent requests can never create duplicate rows.
+      await Availability.updateOne(
+        { teacherId, dayOfWeek: day },
+        { $setOnInsert: { teacherId, dayOfWeek: day, slots: [], blockedDates: [] } },
+        { upsert: true }
+      );
+    } catch (error) {
+      if (!error || error.code !== 11000) throw error;
+    }
+  }
+};
 
 // @desc Browse approved teachers with filters (STRICT: only approved and active teachers)
 // @route GET /api/teachers
@@ -20,7 +45,7 @@ export const getTeachers = async (req, res, next) => {
     const teacherProfiles = await TeacherProfile.find(profileFilter)
       .populate({
         path: 'userId',
-        select: 'name email phone avatar status bio',
+        select: 'name avatar status bio',
         match: { status: 'active' },
       })
       .populate('stages')
@@ -58,10 +83,15 @@ export const getTeachers = async (req, res, next) => {
 export const getTeacherById = async (req, res, next) => {
   try {
     const { id } = req.params;
-    let profile = await TeacherProfile.findOne({
-      $or: [{ _id: id.match(/^[0-9a-fA-F]{24}$/) ? id : null }, { userId: id.match(/^[0-9a-fA-F]{24}$/) ? id : null }],
+
+    if (!isValidObjectId(id)) {
+      return res.status(400).json({ success: false, message: 'معرّف المعلم غير صالح / Invalid teacher id' });
+    }
+
+    const profile = await TeacherProfile.findOne({
+      $or: [{ _id: id }, { userId: id }],
     })
-      .populate('userId', 'name email phone avatar bio status')
+      .populate('userId', 'name avatar bio status')
       .populate('stages')
       .populate('grades')
       .populate('courses');
@@ -70,7 +100,7 @@ export const getTeacherById = async (req, res, next) => {
       return res.status(404).json({ success: false, message: 'Teacher profile not found' });
     }
 
-    // Fetch availability
+    // Availability
     const availability = await Availability.find({ teacherId: profile.userId._id }).sort({ dayOfWeek: 1 });
 
     // Fetch recent reviews
@@ -79,10 +109,23 @@ export const getTeacherById = async (req, res, next) => {
       .sort({ createdAt: -1 })
       .limit(10);
 
+    const profileData = profile.toObject();
+
+    // Only the teacher themselves or an admin may see the personal fields.
+    const isOwner =
+      req.user &&
+      (String(profileData.userId?._id) === String(req.user._id) || req.user.role === 'admin');
+
+    if (!isOwner) {
+      PRIVATE_PROFILE_FIELDS.forEach((field) => {
+        delete profileData[field];
+      });
+    }
+
     res.status(200).json({
       success: true,
       data: {
-        profile,
+        profile: profileData,
         availability,
         reviews,
       },
@@ -332,28 +375,13 @@ export const adminUpdateTeacherProfile = async (req, res, next) => {
 export const getTeacherAvailability = async (req, res, next) => {
   try {
     const teacherId = req.params.teacherId || req.user._id;
-    let availability = await Availability.find({ teacherId }).sort({ dayOfWeek: 1 });
 
-    // Ensure all 7 days (0..6) exist in MongoDB for this teacher
-    if (availability.length < 7) {
-      const existingDays = new Set(availability.map((a) => a.dayOfWeek));
-      const existingBlockedDates = availability[0]?.blockedDates || [];
-      const toInsert = [];
-      for (let day = 0; day <= 6; day++) {
-        if (!existingDays.has(day)) {
-          toInsert.push({
-            teacherId,
-            dayOfWeek: day,
-            slots: [],
-            blockedDates: existingBlockedDates,
-          });
-        }
-      }
-      if (toInsert.length > 0) {
-        await Availability.insertMany(toInsert);
-        availability = await Availability.find({ teacherId }).sort({ dayOfWeek: 1 });
-      }
+    if (!isValidObjectId(teacherId)) {
+      return res.status(400).json({ success: false, message: 'معرّف المعلم غير صالح / Invalid teacher id' });
     }
+
+    await ensureScheduleRows(teacherId);
+    const availability = await Availability.find({ teacherId }).sort({ dayOfWeek: 1 });
 
     res.status(200).json({ success: true, data: availability });
   } catch (error) {

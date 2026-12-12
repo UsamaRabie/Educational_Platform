@@ -3,6 +3,20 @@ import { Grade } from '../models/Grade.js';
 import { Course } from '../models/Course.js';
 import { logAudit } from '../services/auditService.js';
 
+// Fields an admin is allowed to change on each resource; anything else in the
+// request body is ignored instead of being written straight onto the document.
+const STAGE_FIELDS = ['name', 'code', 'order', 'description', 'isActive'];
+const GRADE_FIELDS = ['stageId', 'name', 'order', 'isActive'];
+const COURSE_FIELDS = ['stageId', 'gradeId', 'name', 'code', 'icon', 'description', 'isActive'];
+
+const pickFields = (body, allowed) => {
+  const picked = {};
+  allowed.forEach((field) => {
+    if (body[field] !== undefined) picked[field] = body[field];
+  });
+  return picked;
+};
+
 // --- STAGES ---
 export const getStages = async (req, res, next) => {
   try {
@@ -37,7 +51,8 @@ export const createStage = async (req, res, next) => {
 
 export const updateStage = async (req, res, next) => {
   try {
-    const stage = await EducationalStage.findByIdAndUpdate(req.params.id, req.body, {
+    const updates = pickFields(req.body, STAGE_FIELDS);
+    const stage = await EducationalStage.findByIdAndUpdate(req.params.id, updates, {
       new: true,
       runValidators: true,
     });
@@ -50,7 +65,7 @@ export const updateStage = async (req, res, next) => {
       action: 'UPDATE_EDUCATIONAL_STAGE',
       targetType: 'EducationalStage',
       targetId: stage._id,
-      details: req.body,
+      details: updates,
       req,
     });
 
@@ -123,7 +138,8 @@ export const createGrade = async (req, res, next) => {
 
 export const updateGrade = async (req, res, next) => {
   try {
-    const grade = await Grade.findByIdAndUpdate(req.params.id, req.body, {
+    const updates = pickFields(req.body, GRADE_FIELDS);
+    const grade = await Grade.findByIdAndUpdate(req.params.id, updates, {
       new: true,
       runValidators: true,
     }).populate('stageId');
@@ -136,7 +152,7 @@ export const updateGrade = async (req, res, next) => {
       action: 'UPDATE_GRADE',
       targetType: 'Grade',
       targetId: grade._id,
-      details: req.body,
+      details: updates,
       req,
     });
 
@@ -198,7 +214,8 @@ export const createCourse = async (req, res, next) => {
 
 export const updateCourse = async (req, res, next) => {
   try {
-    const course = await Course.findByIdAndUpdate(req.params.id, req.body, {
+    const updates = pickFields(req.body, COURSE_FIELDS);
+    const course = await Course.findByIdAndUpdate(req.params.id, updates, {
       new: true,
       runValidators: true,
     }).populate('stageId').populate('gradeId');
@@ -211,7 +228,7 @@ export const updateCourse = async (req, res, next) => {
       action: 'UPDATE_COURSE',
       targetType: 'Course',
       targetId: course._id,
-      details: req.body,
+      details: updates,
       req,
     });
 

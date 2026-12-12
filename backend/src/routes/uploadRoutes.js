@@ -1,13 +1,26 @@
 import express from 'express';
 import { upload } from '../middleware/upload.js';
 import { protect } from '../middleware/auth.js';
+import { authorize } from '../middleware/roleCheck.js';
 import { uploadToCloudinary } from '../config/cloudinary.js';
 
 const router = express.Router();
 
+// Multer and the file filter report rejected files as errors; answer them as a
+// clear 400 instead of a server error.
+const singleFile = (req, res, next) => {
+  upload.single('file')(req, res, (err) => {
+    if (err) {
+      return res.status(400).json({ success: false, message: err.message || 'ملف غير صالح / Invalid file' });
+    }
+    return next();
+  });
+};
+
 // @desc Upload file to Cloudinary (Teacher documents, certificates, profile images)
 // @route POST /api/upload
-router.post('/', protect, upload.single('file'), async (req, res, next) => {
+// Only the roles that actually upload documents (teacher certificates, avatars).
+router.post('/', protect, authorize('teacher', 'admin'), singleFile, async (req, res, next) => {
   try {
     if (!req.file) {
       return res.status(400).json({ success: false, message: 'لم يتم إرفاق أي ملف / No file uploaded' });

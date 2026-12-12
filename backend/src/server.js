@@ -4,11 +4,14 @@ import { Server } from 'socket.io';
 import cors from 'cors';
 import dotenv from 'dotenv';
 import morgan from 'morgan';
+import helmet from 'helmet';
 import path from 'path';
 import { fileURLToPath } from 'url';
 
+import { assertStartupEnv, getClientOrigins } from './config/env.js';
 import { connectDB } from './config/db.js';
-import { errorHandler } from './middleware/errorHandler.js';
+import { errorHandler, notFound } from './middleware/errorHandler.js';
+import { uploadDir } from './middleware/upload.js';
 import { setupSocketHandlers } from './sockets/socketHandler.js';
 
 // Route imports
@@ -28,16 +31,26 @@ import chatRoutes from './routes/chatRoutes.js';
 
 dotenv.config();
 
+// Fail fast on missing security-critical configuration (JWT secret, database URI).
+assertStartupEnv();
+
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const app = express();
 const server = http.createServer(app);
+const allowedOrigins = getClientOrigins();
 
-// Setup Socket.IO with CORS
+// Behind a reverse proxy the real client IP only arrives via X-Forwarded-For,
+// and only when the proxy is trusted. Opt in explicitly with TRUST_PROXY.
+if (process.env.TRUST_PROXY === 'true' || process.env.TRUST_PROXY === '1') {
+  app.set('trust proxy', 1);
+}
+
+// Setup Socket.IO with an explicit origin allowlist (same as the HTTP API)
 const io = new Server(server, {
   cors: {
-    origin: '*',
+    origin: allowedOrigins.length > 0 ? allowedOrigins : false,
     methods: ['GET', 'POST', 'PUT', 'DELETE'],
   },
 });
@@ -48,16 +61,29 @@ app.use((req, res, next) => {
   next();
 });
 
+// Security headers
+app.use(
+  helmet({
+    contentSecurityPolicy: false, // JSON API only; the SPA is served separately
+    crossOriginResourcePolicy: { policy: 'cross-origin' },
+  })
+);
+
 // Middleware
-app.use(cors());
-app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
+app.use(
+  cors({
+    origin: allowedOrigins.length > 0 ? allowedOrigins : false,
+    credentials: true,
+  })
+);
+app.use(express.json({ limit: '1mb' }));
+app.use(express.urlencoded({ extended: true, limit: '1mb' }));
 if (process.env.NODE_ENV === 'development') {
   app.use(morgan('dev'));
 }
 
-// Static folder for file uploads
-app.use('/uploads', express.static(path.join(__dirname, '../uploads')));
+// Static folder for file uploads (same directory the upload middleware writes to)
+app.use('/uploads', express.static(uploadDir));
 
 // API Routes
 app.use('/api/auth', authRoutes);
@@ -82,6 +108,8 @@ app.get('/api/health', (req, res) => {
     service: 'Alm Tutoring Platform API',
   });
 });
+
+app.use(notFound);
 
 // Setup WebRTC and Notification Socket Listeners
 setupSocketHandlers(io);

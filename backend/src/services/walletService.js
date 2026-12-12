@@ -3,113 +3,164 @@ import { FinancialTransaction } from '../models/FinancialTransaction.js';
 import { Booking } from '../models/Booking.js';
 import { Payout } from '../models/Payout.js';
 
+const round2 = (value) => Number(Number(value).toFixed(2));
+
+// A user-facing rule violation, answered with 400 instead of a generic 500.
+const domainError = (message, statusCode = 400) => {
+  const error = new Error(message);
+  error.statusCode = statusCode;
+  return error;
+};
+
+const randomSuffix = () => Math.floor(1000 + Math.random() * 9000);
+
+const incrementWallet = async (teacherId, increments) => {
+  try {
+    return await TeacherWallet.findOneAndUpdate(
+      { teacherId },
+      { $inc: increments },
+      { new: true, upsert: true, setDefaultsOnInsert: true }
+    );
+  } catch (error) {
+    if (error && error.code === 11000) {
+      // Another request created the wallet first; retry the increment.
+      return TeacherWallet.findOneAndUpdate({ teacherId }, { $inc: increments }, { new: true });
+    }
+    throw error;
+  }
+};
+
+const clampPendingBalance = async (teacherId) => {
+  await TeacherWallet.updateOne({ teacherId, pendingBalance: { $lt: 0 } }, { $set: { pendingBalance: 0 } });
+};
+
+// Credits the teacher's wallet for a completed lesson exactly once per booking.
+// The FinancialTransaction row is the claim: a unique index on
+// (bookingId, type=lesson_earning) makes a second concurrent credit fail with a
+// duplicate key instead of paying twice, and the wallet is updated with a single
+// atomic $inc instead of read-then-write.
 export const creditTeacherWallet = async (bookingId) => {
   const booking = await Booking.findById(bookingId);
   if (!booking) {
-    throw new Error('الدرس غير موجود / Booking not found');
+    throw domainError('الدرس غير موجود / Booking not found', 404);
   }
 
-  // Check if financial transaction already recorded for this booking
-  const existingTx = await FinancialTransaction.findOne({
-    bookingId: booking._id,
-    type: 'lesson_earning',
-  });
+  const earning = round2(booking.teacherEarning || 0);
 
-  if (existingTx) {
-    return existingTx; // Already credited
-  }
-
-  // Atomically find or create teacher wallet
-  let wallet = await TeacherWallet.findOne({ teacherId: booking.teacherId });
-  if (!wallet) {
-    wallet = await TeacherWallet.create({
+  let transaction;
+  try {
+    transaction = await FinancialTransaction.create({
+      transactionNumber: `TX-${Date.now()}-${randomSuffix()}`,
+      bookingId: booking._id,
+      studentId: booking.studentId,
       teacherId: booking.teacherId,
-      availableBalance: 0,
-      totalEarned: 0,
-      pendingBalance: 0,
-      totalWithdrawn: 0,
+      type: 'lesson_earning',
+      originalLessonPrice: booking.price,
+      platformCommission: booking.platformCommissionAmount,
+      teacherNetEarnings: earning,
+      amount: earning,
+      currency: booking.currency || 'SAR',
+      status: 'completed',
+      notes: `مستحقات درس مكتمل برقم مرجعي: ${booking.bookingReference}`,
     });
+  } catch (error) {
+    if (error && error.code === 11000) {
+      // Already credited for this booking.
+      return FinancialTransaction.findOne({ bookingId: booking._id, type: 'lesson_earning' });
+    }
+    throw error;
   }
 
-  // Increment wallet balances
-  wallet.totalEarned = Number((wallet.totalEarned + booking.teacherEarning).toFixed(2));
-  wallet.availableBalance = Number((wallet.availableBalance + booking.teacherEarning).toFixed(2));
-  await wallet.save();
-
-  // Create immutable FinancialTransaction record
-  const txNumber = `TX-${Date.now()}-${Math.floor(1000 + Math.random() * 9000)}`;
-  const transaction = await FinancialTransaction.create({
-    transactionNumber: txNumber,
-    bookingId: booking._id,
-    studentId: booking.studentId,
-    teacherId: booking.teacherId,
-    type: 'lesson_earning',
-    originalLessonPrice: booking.price,
-    platformCommission: booking.platformCommissionAmount,
-    teacherNetEarnings: booking.teacherEarning,
-    amount: booking.teacherEarning,
-    currency: booking.currency || 'SAR',
-    status: 'completed',
-    notes: `مستحقات درس مكتمل برقم مرجعي: ${booking.bookingReference}`,
-  });
+  try {
+    await incrementWallet(booking.teacherId, {
+      totalEarned: earning,
+      availableBalance: earning,
+    });
+  } catch (error) {
+    // Do not leave a transaction behind if the balance update failed.
+    await FinancialTransaction.deleteOne({ _id: transaction._id }).catch(() => {});
+    throw error;
+  }
 
   return transaction;
 };
 
-// Teacher submits a payout request (does not withdraw directly; admin must transfer manually and confirm)
+// Teacher submits a payout request (does not withdraw directly; admin must transfer manually and confirm).
+// The balance check and the reservation happen in one conditional atomic update,
+// so two concurrent requests can never both take the same money.
 export const requestTeacherPayout = async (teacherId, amount, payoutMethod, accountDetails) => {
+  const numericAmount = Number(amount);
+  if (!Number.isFinite(numericAmount) || numericAmount <= 0) {
+    throw domainError('المبلغ غير صالح / Invalid payout amount');
+  }
+  const requestedAmount = round2(numericAmount);
+
   const wallet = await TeacherWallet.findOne({ teacherId });
   if (!wallet) {
-    throw new Error('محفظة المعلم غير موجودة / Teacher wallet not found');
+    throw domainError('محفظة المعلم غير موجودة / Teacher wallet not found', 404);
   }
 
-  if (amount <= 0 || amount > wallet.availableBalance) {
-    throw new Error('الرصيد المتاح غير كافٍ لطلب سحب هذا المبلغ / Insufficient available balance');
+  const reserved = await TeacherWallet.findOneAndUpdate(
+    { teacherId, availableBalance: { $gte: requestedAmount } },
+    { $inc: { availableBalance: -requestedAmount, pendingBalance: requestedAmount } },
+    { new: true }
+  );
+
+  if (!reserved) {
+    throw domainError('الرصيد المتاح غير كافٍ لطلب سحب هذا المبلغ / Insufficient available balance');
   }
 
-  // Move amount from available to pending while admin reviews and transfers
-  wallet.availableBalance = Number((wallet.availableBalance - amount).toFixed(2));
-  wallet.pendingBalance = Number((wallet.pendingBalance + amount).toFixed(2));
-  await wallet.save();
+  try {
+    const payout = await Payout.create({
+      payoutNumber: `PAY-${Date.now()}-${randomSuffix()}`,
+      teacherId,
+      amount: requestedAmount,
+      currency: wallet.currency || 'SAR',
+      payoutMethod,
+      accountDetails,
+      status: 'pending',
+    });
 
-  const payoutNumber = `PAY-${Date.now()}-${Math.floor(1000 + Math.random() * 9000)}`;
-  const payout = await Payout.create({
-    payoutNumber,
-    teacherId,
-    amount,
-    currency: wallet.currency || 'SAR',
-    payoutMethod,
-    accountDetails,
-    status: 'pending',
-  });
-
-  return payout;
+    return payout;
+  } catch (error) {
+    // Give the reserved money back if the payout request could not be stored.
+    await TeacherWallet.updateOne(
+      { teacherId },
+      { $inc: { availableBalance: requestedAmount, pendingBalance: -requestedAmount } }
+    ).catch(() => {});
+    await clampPendingBalance(teacherId);
+    throw error;
+  }
 };
 
 // Admin completes/confirms manual payout to teacher -> permanently deducts from pending balance, adds to totalWithdrawn
 export const completeTeacherPayout = async (payoutId, adminUserId, transactionReference = '') => {
-  const payout = await Payout.findById(payoutId);
-  if (!payout || payout.status !== 'pending') {
-    throw new Error('طلب السحب غير صالح أو تمت معالجته بالفعل / Invalid or already processed payout request');
+  const payout = await Payout.findOneAndUpdate(
+    { _id: payoutId, status: 'pending' },
+    {
+      $set: {
+        status: 'processed',
+        processedAt: new Date(),
+        processedBy: adminUserId,
+        transactionReference,
+      },
+    },
+    { new: true }
+  );
+
+  if (!payout) {
+    throw domainError('طلب السحب غير صالح أو تمت معالجته بالفعل / Invalid or already processed payout request', 409);
   }
 
-  const wallet = await TeacherWallet.findOne({ teacherId: payout.teacherId });
-  if (wallet) {
-    wallet.pendingBalance = Math.max(0, Number((wallet.pendingBalance - payout.amount).toFixed(2)));
-    wallet.totalWithdrawn = Number((wallet.totalWithdrawn + payout.amount).toFixed(2));
-    await wallet.save();
-  }
+  const wallet = await TeacherWallet.findOneAndUpdate(
+    { teacherId: payout.teacherId },
+    { $inc: { pendingBalance: -payout.amount, totalWithdrawn: payout.amount } },
+    { new: true }
+  );
+  await clampPendingBalance(payout.teacherId);
 
-  payout.status = 'processed';
-  payout.processedAt = new Date();
-  payout.processedBy = adminUserId;
-  payout.transactionReference = transactionReference;
-  await payout.save();
-
-  // Create immutable FinancialTransaction record
-  const txNumber = `TX-OUT-${Date.now()}-${Math.floor(1000 + Math.random() * 9000)}`;
   await FinancialTransaction.create({
-    transactionNumber: txNumber,
+    transactionNumber: `TX-OUT-${Date.now()}-${randomSuffix()}`,
     teacherId: payout.teacherId,
     type: 'payout',
     amount: payout.amount,
@@ -123,23 +174,29 @@ export const completeTeacherPayout = async (payoutId, adminUserId, transactionRe
 
 // Admin rejects payout request -> refunds pending balance back to availableBalance
 export const rejectTeacherPayout = async (payoutId, adminUserId, rejectionReason = '') => {
-  const payout = await Payout.findById(payoutId);
-  if (!payout || payout.status !== 'pending') {
-    throw new Error('طلب السحب غير صالح أو تمت معالجته مسبقاً');
+  const payout = await Payout.findOneAndUpdate(
+    { _id: payoutId, status: 'pending' },
+    {
+      $set: {
+        status: 'rejected',
+        processedAt: new Date(),
+        processedBy: adminUserId,
+        adminNotes: rejectionReason,
+      },
+    },
+    { new: true }
+  );
+
+  if (!payout) {
+    throw domainError('طلب السحب غير صالح أو تمت معالجته مسبقاً', 409);
   }
 
-  const wallet = await TeacherWallet.findOne({ teacherId: payout.teacherId });
-  if (wallet) {
-    wallet.pendingBalance = Math.max(0, Number((wallet.pendingBalance - payout.amount).toFixed(2)));
-    wallet.availableBalance = Number((wallet.availableBalance + payout.amount).toFixed(2));
-    await wallet.save();
-  }
-
-  payout.status = 'rejected';
-  payout.processedAt = new Date();
-  payout.processedBy = adminUserId;
-  payout.adminNotes = rejectionReason;
-  await payout.save();
+  const wallet = await TeacherWallet.findOneAndUpdate(
+    { teacherId: payout.teacherId },
+    { $inc: { pendingBalance: -payout.amount, availableBalance: payout.amount } },
+    { new: true }
+  );
+  await clampPendingBalance(payout.teacherId);
 
   return { payout, wallet };
 };

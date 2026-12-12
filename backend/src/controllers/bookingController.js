@@ -3,8 +3,21 @@ import { LiveSession } from '../models/LiveSession.js';
 import { Notification } from '../models/Notification.js';
 import { checkSlotAvailability } from '../services/bookingService.js';
 import { calculateLessonPrice } from '../services/pricingEngine.js';
-import { creditTeacherWallet } from '../services/walletService.js';
 import { logAudit } from '../services/auditService.js';
+import { completeLesson, COMPLETABLE_BOOKING_STATUSES } from '../services/lessonCompletion.js';
+import { TeacherProfile } from '../models/TeacherProfile.js';
+import { isValidObjectId, isTimeString, timeToMinutes, parseDateOnly } from '../middleware/validate.js';
+
+const LESSON_DURATION_MINUTES = 60;
+
+const isBookingParty = (booking, user) => {
+  const userId = String(user._id);
+  return (
+    user.role === 'admin' ||
+    String(booking.studentId) === userId ||
+    String(booking.teacherId) === userId
+  );
+};
 
 // @desc Create a new lesson booking
 // @route POST /api/bookings
@@ -18,6 +31,44 @@ export const createBooking = async (req, res, next) => {
       return res.status(400).json({
         success: false,
         message: 'جميع بيانات الحجز مطلوبة / All booking fields are required',
+      });
+    }
+
+    if (!isValidObjectId(teacherId) || !isValidObjectId(stageId) || !isValidObjectId(courseId)) {
+      return res.status(400).json({
+        success: false,
+        message: 'معرّفات غير صالحة / Invalid identifiers',
+      });
+    }
+
+    if (!isTimeString(startTime) || !isTimeString(endTime)) {
+      return res.status(400).json({
+        success: false,
+        message: 'صيغة الوقت غير صالحة، استخدم HH:MM / Invalid time format, expected HH:MM',
+      });
+    }
+
+    // One lesson = one hour. Duration is fixed by the platform, not by the request.
+    if (timeToMinutes(endTime) - timeToMinutes(startTime) !== LESSON_DURATION_MINUTES) {
+      return res.status(400).json({
+        success: false,
+        message: 'مدة الحصة ساعة واحدة فقط / A lesson is exactly 60 minutes',
+      });
+    }
+
+    if (durationMinutes !== undefined && Number(durationMinutes) !== LESSON_DURATION_MINUTES) {
+      return res.status(400).json({
+        success: false,
+        message: 'مدة الحصة ساعة واحدة فقط / A lesson is exactly 60 minutes',
+      });
+    }
+
+    // The teacher must exist, be an approved teacher, and be active.
+    const teacherProfile = await TeacherProfile.findOne({ userId: teacherId }).select('isApproved');
+    if (!teacherProfile || !teacherProfile.isApproved) {
+      return res.status(403).json({
+        success: false,
+        message: 'هذا المعلم غير متاح للحجز حالياً / This teacher is not available for booking',
       });
     }
 
@@ -41,35 +92,46 @@ export const createBooking = async (req, res, next) => {
       stageId,
       gradeId,
       courseId,
-      durationMinutes: Number(durationMinutes) || 60,
+      durationMinutes: LESSON_DURATION_MINUTES,
     });
 
     const bookingReference = `ALM-${Date.now().toString(36).toUpperCase()}-${Math.floor(1000 + Math.random() * 9000)}`;
     const meetingRoomId = `room-${Date.now()}-${Math.random().toString(36).substring(2, 9)}`;
 
     // 3. Create booking with snapshot of financial terms
-    const booking = await Booking.create({
-      bookingReference,
-      studentId,
-      teacherId,
-      stageId,
-      gradeId: gradeId || null,
-      courseId,
-      pricingRuleId: pricing.pricingRuleId,
-      lessonDate: new Date(lessonDate),
-      startTime,
-      endTime,
-      durationMinutes: Number(durationMinutes) || 60,
-      price: pricing.price,
-      platformCommissionRate: pricing.platformCommissionRate,
-      platformCommissionAmount: pricing.platformCommissionAmount,
-      teacherEarning: pricing.teacherEarning,
-      currency: pricing.currency,
-      status: 'pending',
-      meetingRoomId,
-      studentNotes: studentNotes || '',
-      isPaid: true,
-    });
+    let booking;
+    try {
+      booking = await Booking.create({
+        bookingReference,
+        studentId,
+        teacherId,
+        stageId,
+        gradeId: gradeId || null,
+        courseId,
+        pricingRuleId: pricing.pricingRuleId,
+        lessonDate: parseDateOnly(lessonDate),
+        startTime,
+        endTime,
+        durationMinutes: LESSON_DURATION_MINUTES,
+        price: pricing.price,
+        platformCommissionRate: pricing.platformCommissionRate,
+        platformCommissionAmount: pricing.platformCommissionAmount,
+        teacherEarning: pricing.teacherEarning,
+        currency: pricing.currency,
+        status: 'pending',
+        meetingRoomId,
+        studentNotes: studentNotes || '',
+        isPaid: true,
+      });
+    } catch (createError) {
+      if (createError && createError.code === 11000) {
+        return res.status(409).json({
+          success: false,
+          message: 'تم حجز هذا الموعد للتو، يرجى اختيار موعد آخر / This slot was just booked, please pick another time',
+        });
+      }
+      throw createError;
+    }
 
     // 4. Initialize LiveSession room
     await LiveSession.create({
@@ -207,6 +269,13 @@ export const cancelBooking = async (req, res, next) => {
       return res.status(404).json({ success: false, message: 'Booking not found' });
     }
 
+    if (!isBookingParty(booking, req.user)) {
+      return res.status(403).json({
+        success: false,
+        message: 'غير مصرح لك بإلغاء هذا الحجز / You are not authorized to cancel this booking',
+      });
+    }
+
     if (booking.status === 'completed' || booking.status === 'cancelled') {
       return res.status(400).json({
         success: false,
@@ -253,27 +322,44 @@ export const cancelBooking = async (req, res, next) => {
 // @route PUT /api/bookings/:id/complete
 export const completeBooking = async (req, res, next) => {
   try {
-    const booking = await Booking.findById(req.params.id);
+    if (!isValidObjectId(req.params.id)) {
+      return res.status(400).json({ success: false, message: 'معرّف الحجز غير صالح / Invalid booking id' });
+    }
 
-    if (!booking) {
+    const existing = await Booking.findById(req.params.id);
+    if (!existing) {
       return res.status(404).json({ success: false, message: 'Booking not found' });
     }
 
-    if (booking.status === 'completed') {
-      return res.status(200).json({ success: true, message: 'Booking already completed', data: booking });
+    // Only the student, the teacher of the booking, or an admin may complete it.
+    if (!isBookingParty(existing, req.user)) {
+      return res.status(403).json({
+        success: false,
+        message: 'غير مصرح لك بإتمام هذا الحجز / You are not authorized to complete this booking',
+      });
     }
 
-    booking.status = 'completed';
-    await booking.save();
+    if (existing.status === 'completed') {
+      return res.status(200).json({ success: true, message: 'Booking already completed', data: existing });
+    }
 
-    // Update live session status
-    await LiveSession.findOneAndUpdate(
-      { bookingId: booking._id },
-      { status: 'completed', actualEndTime: new Date() }
-    );
+    if (!COMPLETABLE_BOOKING_STATUSES.includes(existing.status)) {
+      return res.status(409).json({
+        success: false,
+        message: `لا يمكن إتمام حجز في حالة (${existing.status}) / Cannot complete a booking in status (${existing.status})`,
+      });
+    }
 
-    // Credit teacher wallet & create immutable financial transaction
-    await creditTeacherWallet(booking._id);
+    const { booking } = await completeLesson(existing._id);
+    if (!booking) {
+      // Lost the race against a concurrent cancel/complete request.
+      const current = await Booking.findById(req.params.id);
+      return res.status(409).json({
+        success: false,
+        message: 'تم تغيير حالة الحجز من طلب آخر / The booking status was changed by another request',
+        data: current,
+      });
+    }
 
     // Notify student to review teacher
     const reviewNotif = await Notification.create({
@@ -293,6 +379,15 @@ export const completeBooking = async (req, res, next) => {
       req.io.to(`user_${booking.teacherId}`).emit('wallet_updated', { bookingId: booking._id });
     }
 
+    await logAudit({
+      actorId: req.user._id,
+      action: 'COMPLETE_BOOKING',
+      targetType: 'Booking',
+      targetId: booking._id,
+      details: { bookingReference: booking.bookingReference, status: 'completed' },
+      req,
+    });
+
     res.status(200).json({
       success: true,
       message: 'تم إتمام الدرس بنجاح وتحويل المستحقات للمحفظة / Lesson completed and earnings credited',
@@ -307,6 +402,10 @@ export const completeBooking = async (req, res, next) => {
 // @route PUT /api/bookings/:id/accept
 export const acceptBooking = async (req, res, next) => {
   try {
+    if (!isValidObjectId(req.params.id)) {
+      return res.status(400).json({ success: false, message: 'معرّف الحجز غير صالح / Invalid booking id' });
+    }
+
     const booking = await Booking.findById(req.params.id)
       .populate('studentId', 'name avatar email phone')
       .populate('teacherId', 'name avatar email phone')
@@ -390,6 +489,10 @@ export const acceptBooking = async (req, res, next) => {
 // @route PUT /api/bookings/:id/reject
 export const rejectBooking = async (req, res, next) => {
   try {
+    if (!isValidObjectId(req.params.id)) {
+      return res.status(400).json({ success: false, message: 'معرّف الحجز غير صالح / Invalid booking id' });
+    }
+
     const { reason } = req.body;
     const booking = await Booking.findById(req.params.id)
       .populate('studentId', 'name avatar email phone')

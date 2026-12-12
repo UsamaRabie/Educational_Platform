@@ -60,6 +60,11 @@ const financialTransactionSchema = new mongoose.Schema(
   }
 );
 
+// A booking can be credited to the teacher only once.
+financialTransactionSchema.index(
+  { bookingId: 1, type: 1 },
+  { unique: true, partialFilterExpression: { type: 'lesson_earning' } }
+);
 financialTransactionSchema.index({ teacherId: 1, createdAt: -1 });
 financialTransactionSchema.index({ type: 1, createdAt: -1 });
 

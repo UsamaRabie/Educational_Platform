@@ -1,13 +1,14 @@
 import express from 'express';
 import { register, login, adminLogin, googleLogin, getMe, updateProfile } from '../controllers/authController.js';
 import { protect } from '../middleware/auth.js';
+import { loginLimiter, registerLimiter } from '../middleware/rateLimit.js';
 
 const router = express.Router();
 
-router.post('/register', register);
-router.post('/login', login);
-router.post('/admin-login', adminLogin);
-router.post('/google', googleLogin);
+router.post('/register', registerLimiter, register);
+router.post('/login', loginLimiter, login);
+router.post('/admin-login', loginLimiter, adminLogin);
+router.post('/google', loginLimiter, googleLogin);
 router.get('/me', protect, getMe);
 router.put('/profile', protect, updateProfile);
 

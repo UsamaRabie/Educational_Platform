@@ -115,7 +115,12 @@ const bookingSchema = new mongoose.Schema(
   }
 );
 
-bookingSchema.index({ teacherId: 1, lessonDate: 1, startTime: 1 });
+// One active booking per teacher per date and start time: the database enforces
+// it so two concurrent requests cannot both book the same slot.
+bookingSchema.index(
+  { teacherId: 1, lessonDate: 1, startTime: 1 },
+  { unique: true, partialFilterExpression: { status: { $in: ['pending', 'confirmed', 'in_progress'] } } }
+);
 bookingSchema.index({ studentId: 1, lessonDate: 1 });
 bookingSchema.index({ status: 1 });
 

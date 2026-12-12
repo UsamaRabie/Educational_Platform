@@ -23,15 +23,30 @@ export const getPlatformSettings = async (req, res, next) => {
   }
 };
 
+const ALLOWED_SETTINGS_FIELDS = [
+  'platformName',
+  'defaultCommissionRate',
+  'currency',
+  'contactEmail',
+  'contactPhone',
+  'allowAutoConfirmBooking',
+  'maxBookingAdvanceDays',
+];
+
 // @desc Update platform settings
 // @route PUT /api/settings
 export const updatePlatformSettings = async (req, res, next) => {
   try {
+    const updates = {};
+    ALLOWED_SETTINGS_FIELDS.forEach((field) => {
+      if (req.body[field] !== undefined) updates[field] = req.body[field];
+    });
+
     let settings = await PlatformSettings.findOne();
     if (!settings) {
-      settings = new PlatformSettings(req.body);
+      settings = new PlatformSettings(updates);
     } else {
-      Object.assign(settings, req.body);
+      Object.assign(settings, updates);
     }
 
     await settings.save();
@@ -41,7 +56,7 @@ export const updatePlatformSettings = async (req, res, next) => {
       action: 'UPDATE_PLATFORM_SETTINGS',
       targetType: 'PlatformSettings',
       targetId: settings._id,
-      details: req.body,
+      details: updates,
       req,
     });
 

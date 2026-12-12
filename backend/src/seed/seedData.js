@@ -21,8 +21,26 @@ import { AuditLog } from '../models/AuditLog.js';
 
 dotenv.config();
 
+// Demo passwords are never hardcoded: they come from the environment. In
+// production the script refuses to run without them, so the well-known demo
+// password from this public repository cannot end up on a live deployment.
+const IS_PRODUCTION = process.env.NODE_ENV === 'production';
+const ADMIN_PASSWORD = process.env.SEED_ADMIN_PASSWORD || (IS_PRODUCTION ? null : 'password123');
+const DEMO_PASSWORD = process.env.SEED_DEMO_PASSWORD || (IS_PRODUCTION ? null : 'password123');
+
 const seed = async () => {
   try {
+    if (!ADMIN_PASSWORD || !DEMO_PASSWORD) {
+      console.error(
+        'Refusing to seed in production without SEED_ADMIN_PASSWORD and SEED_DEMO_PASSWORD environment variables.'
+      );
+      process.exit(1);
+    }
+
+    if (!IS_PRODUCTION) {
+      console.warn('Seeding with development demo credentials. Do not use these accounts in production.');
+    }
+
     await mongoose.connect(process.env.MONGO_URI || 'mongodb://127.0.0.1:27017/alm_platform');
     console.log('Connected to MongoDB for seeding...');
 
@@ -285,7 +303,7 @@ const seed = async () => {
     const adminUser = await User.create({
       name: 'مدير المنصة العام',
       email: 'admin@alm.com',
-      password: 'password123',
+      password: ADMIN_PASSWORD,
       phone: '+966500000001',
       role: 'admin',
       status: 'active',
@@ -296,7 +314,7 @@ const seed = async () => {
     const teacherAhmed = await User.create({
       name: 'أحمد بن خالد بن عبدالعزيز المنصور',
       email: 'teacher.ahmed@alm.com',
-      password: 'password123',
+      password: DEMO_PASSWORD,
       phone: '+966501112233',
       role: 'teacher',
       status: 'active',
@@ -386,7 +404,7 @@ const seed = async () => {
     const teacherSara = await User.create({
       name: 'سارة بنت عبدالعزيز بن صالح المقرن',
       email: 'teacher.sara@alm.com',
-      password: 'password123',
+      password: DEMO_PASSWORD,
       phone: '+966504445566',
       role: 'teacher',
       status: 'pending',
@@ -495,7 +513,7 @@ const seed = async () => {
     const studentOmar = await User.create({
       name: 'عمر بن سلطان السبيعي',
       email: 'student.omar@alm.com',
-      password: 'password123',
+      password: DEMO_PASSWORD,
       phone: '+966505556677',
       role: 'student',
       status: 'active',

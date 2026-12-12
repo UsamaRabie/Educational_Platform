@@ -1,11 +1,27 @@
 import multer from 'multer';
 import path from 'path';
 import fs from 'fs';
+import { fileURLToPath } from 'url';
 
-const uploadDir = 'uploads';
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+// Single absolute upload directory, the same one server.js serves statically,
+// so files are never written to a directory that is not being served.
+export const uploadDir = path.join(__dirname, '../../uploads');
 if (!fs.existsSync(uploadDir)) {
   fs.mkdirSync(uploadDir, { recursive: true });
 }
+
+const allowedExtensions = new Set(['.jpeg', '.jpg', '.png', '.webp', '.pdf', '.doc', '.docx']);
+const allowedMimeTypes = new Set([
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+  'application/pdf',
+  'application/msword',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+]);
 
 const storage = multer.diskStorage({
   destination(req, file, cb) {
@@ -13,19 +29,21 @@ const storage = multer.diskStorage({
   },
   filename(req, file, cb) {
     const uniqueSuffix = `${Date.now()}-${Math.round(Math.random() * 1e9)}`;
-    cb(null, `${file.fieldname}-${uniqueSuffix}${path.extname(file.originalname)}`);
+    cb(null, `${file.fieldname}-${uniqueSuffix}${path.extname(file.originalname).toLowerCase()}`);
   },
 });
 
 const fileFilter = (req, file, cb) => {
-  const allowedExtensions = /jpeg|jpg|png|webp|pdf|doc|docx/;
-  const extname = allowedExtensions.test(path.extname(file.originalname).toLowerCase());
-  const mimetype = allowedExtensions.test(file.mimetype);
+  const ext = path.extname(file.originalname).toLowerCase();
+  const extensionOk = allowedExtensions.has(ext);
+  const mimeOk = allowedMimeTypes.has(String(file.mimetype).toLowerCase());
 
-  if (extname) {
-    return cb(null, true);
+  if (!extensionOk || !mimeOk) {
+    return cb(
+      new Error('الملف المرفق غير مدعوم. الصيغ المدعومة: صور أو PDF أو مستندات Word / Only images, PDF or Word documents are supported')
+    );
   }
-  cb(new Error('الملف المرفق غير مدعوم. الصيغ المدعومة: صور أو PDF / Only images or PDFs are supported'));
+  return cb(null, true);
 };
 
 export const upload = multer({
