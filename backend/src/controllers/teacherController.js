@@ -7,6 +7,8 @@ import { Review } from '../models/Review.js';
 import { TeacherWallet } from '../models/TeacherWallet.js';
 import { Course } from '../models/Course.js';
 import { isValidObjectId, isTimeString, timeToMinutes } from '../middleware/validate.js';
+import { attachBadges, attachBadgeToProfile } from '../services/badgeService.js';
+import { compareByBadge, BADGE_RULES } from '../config/badges.js';
 
 // Fields that are only for the teacher themselves and the admin panel:
 // date of birth and the uploaded degree / certificate documents.
@@ -71,14 +73,39 @@ export const getTeachers = async (req, res, next) => {
       );
     }
 
+    // Badges are computed from real activity, and the listing is ordered by them:
+    // badge tier first, then rating, then completed lessons.
+    const withBadges = await attachBadges(results);
+    withBadges.sort(compareByBadge);
+
     res.status(200).json({
       success: true,
-      count: results.length,
-      data: results,
+      count: withBadges.length,
+      data: withBadges,
     });
   } catch (error) {
     next(error);
   }
+};
+
+// @desc Badge ladder (thresholds), so the client can explain a badge
+// @route GET /api/teachers/badges
+export const getBadgeRules = async (req, res) => {
+  res.status(200).json({
+    success: true,
+    data: BADGE_RULES.map((rule) => ({
+      key: rule.key,
+      tier: rule.tier,
+      label: rule.label,
+      description: rule.description,
+      color: rule.color,
+      rule: {
+        minCompletedLessons: rule.minCompletedLessons,
+        minReviews: rule.minReviews,
+        minRating: rule.minRating,
+      },
+    })),
+  });
 };
 
 // @desc Get single teacher by user id or profile id
@@ -125,10 +152,14 @@ export const getTeacherById = async (req, res, next) => {
       });
     }
 
+    // The badge travels with the profile so a teacher card and a teacher page
+    // always agree.
+    const profileWithBadge = await attachBadgeToProfile(profileData);
+
     res.status(200).json({
       success: true,
       data: {
-        profile: profileData,
+        profile: profileWithBadge,
         availability,
         reviews,
       },

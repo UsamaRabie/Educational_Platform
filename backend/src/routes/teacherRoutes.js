@@ -1,6 +1,7 @@
 import express from 'express';
 import {
   getTeachers,
+  getBadgeRules,
   getTeacherById,
   updateTeacherProfile,
   adminUpdateTeacherProfile,
@@ -15,6 +16,7 @@ import { requireApprovedTeacher } from '../middleware/requireApprovedTeacher.js'
 const router = express.Router();
 
 router.get('/', getTeachers);
+router.get('/badges', getBadgeRules);
 router.get('/dashboard-stats', protect, authorize('teacher'), getTeacherDashboardStats);
 router.put('/profile', protect, authorize('teacher'), updateTeacherProfile);
 router.put('/:teacherId/admin-update', protect, authorize('admin'), adminUpdateTeacherProfile);

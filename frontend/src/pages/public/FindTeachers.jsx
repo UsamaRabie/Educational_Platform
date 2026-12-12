@@ -235,14 +235,37 @@ export const FindTeachers = () => {
                       className="w-full h-full object-cover"
                     />
                   </div>
-                  <div>
+                  <div className="min-w-0">
                     <h3 className="font-black text-sm text-[#111111]">{teacher.userId?.name}</h3>
                     <p className="text-[11px] text-[#999999] line-clamp-1">{teacher.headline}</p>
-                    <div className="flex items-center gap-1.5 text-xs font-bold mt-1">
-                      <span className="text-[#C8802E]">★ {teacher.rating || '5.0'}</span>
-                      <span className="text-[#999999] font-normal">
-                        ({teacher.totalReviews || 0} تقييم)
+                    {/* الشارة تأتي محسوبة من الخادم من النشاط الفعلي، وليست قابلة للتعديل من المعلم */}
+                    {teacher.badge && (
+                      <span
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black border mt-1"
+                        style={{
+                          color: teacher.badge.color,
+                          borderColor: `${teacher.badge.color}33`,
+                          backgroundColor: `${teacher.badge.color}14`,
+                        }}
+                        title={
+                          lang === 'ar' ? teacher.badge.description?.ar : teacher.badge.description?.en
+                        }
+                      >
+                        <Sparkles className="w-3 h-3" />
+                        {lang === 'ar' ? teacher.badge.label?.ar : teacher.badge.label?.en}
                       </span>
+                    )}
+                    <div className="flex items-center gap-1.5 text-xs font-bold mt-1">
+                      {teacher.badge?.stats?.reviewCount > 0 ? (
+                        <>
+                          <span className="text-[#C8802E]">★ {teacher.badge.stats.averageRating}</span>
+                          <span className="text-[#999999] font-normal">
+                            ({teacher.badge.stats.reviewCount} تقييم)
+                          </span>
+                        </>
+                      ) : (
+                        <span className="text-[#999999] font-normal">لا توجد تقييمات بعد</span>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -257,6 +280,10 @@ export const FindTeachers = () => {
                   <div className="flex items-center gap-1.5 text-xs text-[#111111]">
                     <Award className="w-3.5 h-3.5 text-[#C8802E] shrink-0" />
                     <span>خبرة {teacher.experienceYears || 5} سنوات في التدريس</span>
+                  </div>
+                  <div className="flex items-center gap-1.5 text-xs text-[#111111]">
+                    <CheckCircle className="w-3.5 h-3.5 text-[#0F766E] shrink-0" />
+                    <span>{teacher.badge?.stats?.completedLessons || 0} حصة مكتملة على المنصة</span>
                   </div>
                   <div className="flex flex-wrap gap-1">
                     {teacher.specializations?.map((spec, i) => (

@@ -630,6 +630,185 @@ const seed = async () => {
       status: 'scheduled',
     });
 
+    // 8. Teachers and activity for the badge ladder
+    // Each tier needs at least one teacher with real data behind it, so the
+    // listing visibly sorts by badge: expert, top rated, trusted, rising, new.
+    const createTeacher = async ({ name, email, headline, bio, isApproved, courseIds, stageIds, experienceYears }) => {
+      const user = await User.create({
+        name,
+        email,
+        password: DEMO_PASSWORD,
+        role: 'teacher',
+        status: 'active',
+        bio,
+      });
+
+      await TeacherProfile.create({
+        userId: user._id,
+        quadrupleName: name,
+        dateOfBirth: new Date('1990-05-20'),
+        graduationYear: 2013,
+        headline,
+        bio,
+        stages: stageIds,
+        courses: courseIds,
+        experienceYears,
+        isApproved,
+        isProfileComplete: true,
+      });
+
+      await TeacherApplication.create({
+        userId: user._id,
+        status: isApproved ? 'approved' : 'pending',
+        quadrupleName: name,
+        isProfileComplete: true,
+      });
+
+      await TeacherWallet.create({ teacherId: user._id });
+
+      return user;
+    };
+
+    // Creates completed lessons (and optionally reviews) so the badge is earned
+    // from real rows rather than a stored flag.
+    const addActivity = async ({ teacher, students, lessons, ratings = [], stageId, courseId }) => {
+      for (let i = 0; i < lessons; i += 1) {
+        const lessonDate = new Date();
+        lessonDate.setDate(lessonDate.getDate() - (i + 2));
+        lessonDate.setHours(0, 0, 0, 0);
+
+        const student = students[i % students.length];
+        const startHour = 9 + (i % 10);
+        const startTime = `${String(startHour).padStart(2, '0')}:00`;
+        const endTime = `${String(startHour + 1).padStart(2, '0')}:00`;
+
+        const booking = await Booking.create({
+          bookingReference: `ALM-BADGE-${teacher._id.toString().slice(-6)}-${i + 1}`,
+          studentId: student._id,
+          teacherId: teacher._id,
+          stageId,
+          courseId,
+          lessonDate,
+          startTime,
+          endTime,
+          durationMinutes: 60,
+          price: 160,
+          teacherEarning: 128,
+          platformCommissionRate: 20,
+          platformCommissionAmount: 32,
+          currency: 'SAR',
+          status: 'completed',
+          meetingRoomId: `alm-room-badge-${teacher._id.toString().slice(-6)}-${i + 1}`,
+        });
+
+        if (i < ratings.length) {
+          await Review.create({
+            bookingId: booking._id,
+            studentId: student._id,
+            teacherId: teacher._id,
+            rating: ratings[i],
+            comment: 'حصة منظمة وشرح واضح، استفدت منها كثيراً.',
+          });
+        }
+      }
+
+      const reviewCount = Math.min(ratings.length, lessons);
+      if (reviewCount > 0) {
+        const average = ratings.slice(0, reviewCount).reduce((sum, value) => sum + value, 0) / reviewCount;
+        await TeacherProfile.findOneAndUpdate(
+          { userId: teacher._id },
+          { rating: Number(average.toFixed(1)), totalReviews: reviewCount }
+        );
+      }
+    };
+
+    const teacherKhalid = await createTeacher({
+      name: 'خالد بن سعد الدوسري',
+      email: 'teacher.khalid@alm.com',
+      experienceYears: 7,
+      headline: 'معلم كيمياء للمرحلة الثانوية',
+      bio: 'خبرة سبع سنوات في تدريس الكيمياء والتحضير لاختبارات التحصيلي.',
+      isApproved: true,
+      courseIds: [secondaryCourses[2]._id],
+      stageIds: [secondaryStage._id],
+    });
+
+    const teacherMona = await createTeacher({
+      name: 'منى بنت فهد العتيبي',
+      email: 'teacher.mona@alm.com',
+      experienceYears: 2,
+      headline: 'معلمة لغة إنجليزية للمرحلة المتوسطة',
+      bio: 'معلمة جديدة على المنصة، متخصصة في تأسيس اللغة الإنجليزية للمتوسط.',
+      isApproved: true,
+      courseIds: [intermediateCourses[1]._id],
+      stageIds: [intermediateStage._id],
+    });
+
+    const teacherReem = await createTeacher({
+      name: 'ريم بنت ماجد الحربي',
+      email: 'teacher.reem@alm.com',
+      experienceYears: 3,
+      headline: 'معلمة أحياء للمرحلة الثانوية',
+      bio: 'معتمدة حديثاً على المنصة، تبدأ رحلتها بأول الدروس هذا الشهر.',
+      isApproved: true,
+      courseIds: [secondaryCourses[4]._id],
+      stageIds: [secondaryStage._id],
+    });
+
+    // Reem: new (approved, no completed lessons yet) - keeps the bottom of the
+    // ladder visible in the listing.
+
+    // Ahmed: expert (55 completed lessons, 15 reviews, ~4.9)
+    await addActivity({
+      teacher: teacherAhmed,
+      students: [studentOmar, studentFaisal],
+      lessons: 54,
+      ratings: [5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 4],
+      stageId: secondaryStage._id,
+      courseId: secondaryCourses[0]._id,
+    });
+
+    const teacherFatima = await createTeacher({
+      name: 'فاطمة بنت يوسف الشهري',
+      email: 'teacher.fatima@alm.com',
+      experienceYears: 9,
+      headline: 'معلمة رياضيات للمرحلة الثانوية',
+      bio: 'متخصصة في الرياضيات والتحضير لاختبارات القدرات، بتقييمات عالية من الطلاب.',
+      isApproved: true,
+      courseIds: [secondaryCourses[3]._id],
+      stageIds: [secondaryStage._id],
+    });
+
+    // Fatima: top rated (12 completed lessons, 12 reviews, ~4.8)
+    await addActivity({
+      teacher: teacherFatima,
+      students: [studentOmar, studentFaisal],
+      lessons: 12,
+      ratings: [5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 4, 4],
+      stageId: secondaryStage._id,
+      courseId: secondaryCourses[3]._id,
+    });
+
+    // Khalid: trusted (22 completed lessons, 6 reviews, ~4.2)
+    await addActivity({
+      teacher: teacherKhalid,
+      students: [studentOmar, studentFaisal],
+      lessons: 22,
+      ratings: [5, 5, 4, 4, 3, 4],
+      stageId: secondaryStage._id,
+      courseId: secondaryCourses[2]._id,
+    });
+
+    // Mona: rising (6 completed lessons, no reviews yet)
+    await addActivity({
+      teacher: teacherMona,
+      students: [studentOmar, studentFaisal],
+      lessons: 6,
+      ratings: [],
+      stageId: intermediateStage._id,
+      courseId: intermediateCourses[1]._id,
+    });
+
     console.log('Seeding completed successfully!');
     process.exit(0);
   } catch (error) {
