@@ -25,11 +25,25 @@ dotenv.config();
 // production the script refuses to run without them, so the well-known demo
 // password from this public repository cannot end up on a live deployment.
 const IS_PRODUCTION = process.env.NODE_ENV === 'production';
+// Seeding a production database is off unless someone turns it on deliberately:
+// this script wipes every collection it seeds and recreates the demo accounts.
+const ALLOW_PROD_SEED = process.env.ALLOW_PROD_SEED === 'true';
 const ADMIN_PASSWORD = process.env.SEED_ADMIN_PASSWORD || (IS_PRODUCTION ? null : 'password123');
 const DEMO_PASSWORD = process.env.SEED_DEMO_PASSWORD || (IS_PRODUCTION ? null : 'password123');
 
 const seed = async () => {
   try {
+    if (IS_PRODUCTION && !ALLOW_PROD_SEED) {
+      console.error(
+        [
+          'Refusing to seed: NODE_ENV=production and ALLOW_PROD_SEED is not set.',
+          'This script deletes and recreates every collection it seeds and creates the demo accounts, so it is off for production by default.',
+          'To seed this database on purpose, run it again with ALLOW_PROD_SEED=true, plus SEED_ADMIN_PASSWORD and SEED_DEMO_PASSWORD.',
+        ].join('\n')
+      );
+      process.exit(1);
+    }
+
     if (!ADMIN_PASSWORD || !DEMO_PASSWORD) {
       console.error(
         'Refusing to seed in production without SEED_ADMIN_PASSWORD and SEED_DEMO_PASSWORD environment variables.'

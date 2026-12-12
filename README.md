@@ -108,6 +108,8 @@ npm install --prefix frontend
 npm run seed
 ```
 
+> ⚠️ تغذية قاعدة بيانات الإنتاج **مغلقة افتراضياً**. السكربت يحذف ويعيد إنشاء كل المجموعات التي يغذيها، لذلك يرفض العمل عندما `NODE_ENV=production` إلا إذا تم تجاوز ذلك عن قصد: `ALLOW_PROD_SEED=true` مع `SEED_ADMIN_PASSWORD` و`SEED_DEMO_PASSWORD`. بدون هذه المتغيرات يطبع سبب الرفض وينتهي.
+
 ### 3. تشغيل الخادم الخلفي (Backend API):
 ```bash
 npm run backend

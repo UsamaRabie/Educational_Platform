@@ -664,7 +664,11 @@ export const LiveRoom = () => {
                 muted
                 className="w-full h-full object-cover"
               />
-              <div className="absolute bottom-1 left-1 right-1 bg-black/60 px-1.5 py-0.5 rounded text-[10px] text-white truncate text-center">
+              <div
+                className="absolute bottom-1 left-1 right-1 bg-black/60 px-1.5 py-0.5 rounded text-[10px] text-white truncate whitespace-nowrap text-center"
+                title={`أنت (${user?.name || ''})`}
+                aria-label={`أنت (${user?.name || ''})`}
+              >
                 أنت ({user?.name})
               </div>
             </div>
