@@ -1,0 +1,13 @@
+{
+  "name": "alm-live-tutoring-platform",
+  "version": "1.0.0",
+  "description": "Full-Stack MERN Live Private Tutoring Platform with WebRTC, Socket.IO, Arabic RTL & English localization",
+  "scripts": {
+    "backend": "npm start --prefix backend",
+    "backend:dev": "npm run dev --prefix backend",
+    "frontend": "npm run dev --prefix frontend",
+    "seed": "npm run seed --prefix backend",
+    "test:integration": "node backend/src/tests/test_flow.js",
+    "build": "npm run build --prefix frontend"
+  }
+}

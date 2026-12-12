@@ -1,0 +1,436 @@
+import jwt from 'jsonwebtoken';
+import { OAuth2Client } from 'google-auth-library';
+import { User } from '../models/User.js';
+import { TeacherProfile } from '../models/TeacherProfile.js';
+import { StudentProfile } from '../models/StudentProfile.js';
+import { TeacherApplication } from '../models/TeacherApplication.js';
+import { TeacherWallet } from '../models/TeacherWallet.js';
+import { logAudit } from '../services/auditService.js';
+
+const googleClient = new OAuth2Client(
+  process.env.GOOGLE_CLIENT_ID || '73649502595-29kg9hukl39hhh861cjvbu54qjqfeuv5.apps.googleusercontent.com'
+);
+
+const generateToken = (id) => {
+  return jwt.sign({ id }, process.env.JWT_SECRET || 'your-super-secret-jwt-key-change-in-production', {
+    expiresIn: process.env.JWT_EXPIRE || '30d',
+  });
+};
+
+// @desc Register user (Student or Teacher)
+// @route POST /api/auth/register
+export const register = async (req, res, next) => {
+  try {
+    const {
+      name,
+      email,
+      password,
+      phone,
+      role = 'student',
+      bio,
+      headline,
+      quadrupleName,
+      dateOfBirth,
+      graduationYear,
+      skills,
+      stages,
+      courses,
+    } = req.body;
+
+    const existingUser = await User.findOne({ email: email.toLowerCase() });
+    if (existingUser) {
+      return res.status(400).json({
+        success: false,
+        message: 'البريد الإلكتروني مسجل بالفعل / Email is already registered',
+      });
+    }
+
+    const user = await User.create({
+      name,
+      email: email.toLowerCase(),
+      password,
+      phone,
+      role: role === 'teacher' ? 'teacher' : 'student',
+      status: 'active',
+      bio,
+    });
+
+    if (role === 'teacher') {
+      const skillsArray = Array.isArray(skills)
+        ? skills
+        : typeof skills === 'string'
+        ? skills.split(',').map((s) => s.trim()).filter(Boolean)
+        : [];
+
+      const isComplete = Boolean(quadrupleName && dateOfBirth && graduationYear && stages?.length);
+
+      const profile = await TeacherProfile.create({
+        userId: user._id,
+        quadrupleName: quadrupleName || '',
+        dateOfBirth: dateOfBirth || null,
+        graduationYear: graduationYear || null,
+        skills: skillsArray,
+        headline: headline || '',
+        bio: bio || '',
+        stages: stages || [],
+        courses: courses || [],
+        isApproved: false,
+        isProfileComplete: isComplete,
+      });
+
+      await TeacherApplication.create({
+        userId: user._id,
+        status: 'pending',
+        quadrupleName: quadrupleName || '',
+        dateOfBirth: dateOfBirth || null,
+        graduationYear: graduationYear || null,
+        skills: skillsArray,
+        stages: stages || [],
+        courses: courses || [],
+        bio: bio || '',
+        isProfileComplete: isComplete,
+      });
+
+      await TeacherWallet.create({
+        teacherId: user._id,
+      });
+
+      const token = generateToken(user._id);
+
+      return res.status(201).json({
+        success: true,
+        token,
+        user: {
+          _id: user._id,
+          name: user.name,
+          email: user.email,
+          phone: user.phone,
+          role: user.role,
+          status: user.status,
+          avatar: user.avatar,
+        },
+        profile,
+        message: 'تم إنشاء حساب المعلم بنجاح',
+      });
+    } else {
+      await StudentProfile.create({
+        userId: user._id,
+      });
+
+      const token = generateToken(user._id);
+
+      return res.status(201).json({
+        success: true,
+        token,
+        user: {
+          _id: user._id,
+          name: user.name,
+          email: user.email,
+          phone: user.phone,
+          role: user.role,
+          status: user.status,
+          avatar: user.avatar,
+        },
+      });
+    }
+  } catch (error) {
+    next(error);
+  }
+};
+
+// @desc Login user (Students & Teachers)
+// @route POST /api/auth/login
+export const login = async (req, res, next) => {
+  try {
+    const { email, password } = req.body;
+
+    if (!email || !password) {
+      return res.status(400).json({
+        success: false,
+        message: 'يرجى إدخال البريد الإلكتروني وكلمة المرور / Please provide email and password',
+      });
+    }
+
+    const user = await User.findOne({ email: email.toLowerCase() }).select('+password');
+    if (!user) {
+      return res.status(401).json({
+        success: false,
+        message: 'بيانات الاعتماد غير صحيحة / Invalid credentials',
+      });
+    }
+
+    const isMatch = await user.matchPassword(password);
+    if (!isMatch) {
+      return res.status(401).json({
+        success: false,
+        message: 'بيانات الاعتماد غير صحيحة / Invalid credentials',
+      });
+    }
+
+    if (user.status === 'suspended') {
+      return res.status(403).json({
+        success: false,
+        message: 'تم تعليق هذا الحساب، يرجى التواصل مع الدعم الفني / Account is suspended',
+      });
+    }
+
+    const token = generateToken(user._id);
+
+    let profile = null;
+    if (user.role === 'teacher') {
+      profile = await TeacherProfile.findOne({ userId: user._id })
+        .populate('stages')
+        .populate('courses');
+    } else if (user.role === 'student') {
+      profile = await StudentProfile.findOne({ userId: user._id })
+        .populate('stageId')
+        .populate('gradeId');
+    }
+
+    res.status(200).json({
+      success: true,
+      token,
+      user: {
+        _id: user._id,
+        name: user.name,
+        email: user.email,
+        phone: user.phone,
+        role: user.role,
+        status: user.status,
+        avatar: user.avatar,
+        bio: user.bio,
+      },
+      profile,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// @desc Dedicated Admin Login Portal
+// @route POST /api/auth/admin-login
+export const adminLogin = async (req, res, next) => {
+  try {
+    const { email, password } = req.body;
+
+    if (!email || !password) {
+      return res.status(400).json({
+        success: false,
+        message: 'يرجى إدخال البريد الإلكتروني وكلمة المرور للإدارة',
+      });
+    }
+
+    const user = await User.findOne({ email: email.toLowerCase(), role: 'admin' }).select('+password');
+    if (!user) {
+      return res.status(401).json({
+        success: false,
+        message: 'بيانات غير صحيحة أو ليس لديك صلاحية الدخول لبوابة الإدارة',
+      });
+    }
+
+    const isMatch = await user.matchPassword(password);
+    if (!isMatch) {
+      return res.status(401).json({
+        success: false,
+        message: 'كلمة المرور غير صحيحة',
+      });
+    }
+
+    const token = generateToken(user._id);
+
+    res.status(200).json({
+      success: true,
+      token,
+      user: {
+        _id: user._id,
+        name: user.name,
+        email: user.email,
+        phone: user.phone,
+        role: user.role,
+        status: user.status,
+        avatar: user.avatar,
+      },
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// @desc Google OAuth Login / Register (Student or Teacher)
+// @route POST /api/auth/google
+export const googleLogin = async (req, res, next) => {
+  try {
+    let { email, name, avatar, googleId, role = 'student', credential } = req.body;
+
+    // Verify Google ID Token if provided by Google Sign-In
+    if (credential) {
+      try {
+        const ticket = await googleClient.verifyIdToken({
+          idToken: credential,
+          audience: process.env.GOOGLE_CLIENT_ID || '73649502595-29kg9hukl39hhh861cjvbu54qjqfeuv5.apps.googleusercontent.com',
+        });
+        const payload = ticket.getPayload();
+        if (payload) {
+          email = payload.email;
+          name = payload.name || name;
+          avatar = payload.picture || avatar;
+          googleId = payload.sub || googleId;
+        }
+      } catch (verifyErr) {
+        console.warn('Google token verification note:', verifyErr.message);
+        if (!email) {
+          return res.status(401).json({
+            success: false,
+            message: 'فشل التحقق من هوية Google / Invalid Google credential',
+          });
+        }
+      }
+    }
+
+    if (!email) {
+      return res.status(400).json({
+        success: false,
+        message: 'البريد الإلكتروني من Google مطلوب / Google email is required',
+      });
+    }
+
+    let user = await User.findOne({ email: email.toLowerCase() });
+
+    if (!user) {
+      // Create new user via Google
+      user = await User.create({
+        name: name || email.split('@')[0],
+        email: email.toLowerCase(),
+        googleId: googleId || `google_${Date.now()}`,
+        authProvider: 'google',
+        role: role === 'teacher' ? 'teacher' : 'student',
+        status: 'active',
+        avatar: avatar || '',
+      });
+
+      if (user.role === 'teacher') {
+        await TeacherProfile.create({
+          userId: user._id,
+          isApproved: false,
+          isProfileComplete: false,
+        });
+
+        await TeacherApplication.create({
+          userId: user._id,
+          status: 'pending',
+          isProfileComplete: false,
+        });
+
+        await TeacherWallet.create({
+          teacherId: user._id,
+        });
+      } else {
+        await StudentProfile.create({
+          userId: user._id,
+        });
+      }
+    } else {
+      // Link googleId if not yet linked
+      if (!user.googleId && googleId) {
+        user.googleId = googleId;
+        user.authProvider = 'google';
+        if (avatar && !user.avatar) user.avatar = avatar;
+        await user.save();
+      }
+    }
+
+    if (user.status === 'suspended') {
+      return res.status(403).json({
+        success: false,
+        message: 'تم تعليق هذا الحساب، يرجى التواصل مع إدارة المنصة',
+      });
+    }
+
+    const token = generateToken(user._id);
+
+    let profile = null;
+    if (user.role === 'teacher') {
+      profile = await TeacherProfile.findOne({ userId: user._id })
+        .populate('stages')
+        .populate('courses');
+    } else if (user.role === 'student') {
+      profile = await StudentProfile.findOne({ userId: user._id })
+        .populate('stageId')
+        .populate('gradeId');
+    }
+
+    res.status(200).json({
+      success: true,
+      token,
+      user: {
+        _id: user._id,
+        name: user.name,
+        email: user.email,
+        phone: user.phone,
+        role: user.role,
+        status: user.status,
+        avatar: user.avatar,
+        bio: user.bio,
+      },
+      profile,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// @desc Get logged-in user profile
+// @route GET /api/auth/me
+export const getMe = async (req, res, next) => {
+  try {
+    const user = await User.findById(req.user._id);
+
+    let profile = null;
+    if (user.role === 'teacher') {
+      profile = await TeacherProfile.findOne({ userId: user._id })
+        .populate('stages')
+        .populate('courses');
+    } else if (user.role === 'student') {
+      profile = await StudentProfile.findOne({ userId: user._id })
+        .populate('stageId')
+        .populate('gradeId');
+    }
+
+    res.status(200).json({
+      success: true,
+      user,
+      profile,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// @desc Update user profile
+// @route PUT /api/auth/profile
+export const updateProfile = async (req, res, next) => {
+  try {
+    const { name, phone, bio, avatar, languagePreference } = req.body;
+
+    const user = await User.findById(req.user._id);
+    if (!user) {
+      return res.status(404).json({ success: false, message: 'User not found' });
+    }
+
+    if (name) user.name = name;
+    if (phone) user.phone = phone;
+    if (bio !== undefined) user.bio = bio;
+    if (avatar) user.avatar = avatar;
+    if (languagePreference) user.languagePreference = languagePreference;
+
+    await user.save();
+
+    res.status(200).json({
+      success: true,
+      message: 'تم تحديث الملف الشخصي بنجاح / Profile updated successfully',
+      user,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
