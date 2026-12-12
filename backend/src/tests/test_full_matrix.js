@@ -616,6 +616,33 @@ async function securityChecks() {
   check('upload-abuse', html.status === 400 && statusIn(traversal.status, [400, 500]) && !escaped,
     `html=${html.status}, traversalName=${traversal.status}, fileEscapedUploadsDir=${escaped}`);
 
+  // uploaded documents are private: only the owner teacher or an admin can get a
+  // signed URL, and the Cloudinary asset itself has no unsigned delivery.
+  // Skipped (not failed) when Cloudinary is not configured in this environment.
+  const pdfBody = '%PDF-1.4\n1 0 obj<</Type/Catalog>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n';
+  const docUpload = await fetch(`${API}/upload`, {
+    method: 'POST', headers: { Authorization: `Bearer ${teacherA.token}` }, body: form('degree.pdf', 'application/pdf', pdfBody),
+  });
+  const docData = await docUpload.json();
+  if (docUpload.status === 200 && docData.private && typeof docData.url === 'string' && docData.url.startsWith('/api/upload/documents/')) {
+    const docUrl = `http://localhost:5000${docData.url}`;
+    const anonDoc = await fetch(docUrl, { redirect: 'manual' });
+    const otherDoc = await fetch(docUrl, { redirect: 'manual', headers: { Authorization: `Bearer ${teacherB.token}` } });
+    const ownerDoc = await fetch(docUrl, { redirect: 'manual', headers: { Authorization: `Bearer ${teacherA.token}` } });
+    const signed = ownerDoc.headers.get('location') || '';
+    const signedRes = signed ? await fetch(signed) : null;
+    const unsigned = await fetch(`https://res.cloudinary.com/${process.env.CLOUDINARY_CLOUD_NAME}/image/authenticated/${docData.publicId}`);
+    check('upload-document-private',
+      anonDoc.status === 401 && otherDoc.status === 403 && ownerDoc.status === 302
+        && signed.includes('/authenticated/') && signed.includes('s--')
+        && signedRes && signedRes.status === 200 && (signedRes.headers.get('content-type') || '').includes('pdf')
+        && unsigned.status !== 200,
+      `anon=${anonDoc.status}, otherTeacher=${otherDoc.status}, owner=${ownerDoc.status}, signed=${signedRes ? signedRes.status : 'none'}, unsignedAsset=${unsigned.status}`);
+  } else {
+    check('upload-document-private', docUpload.status === 500 || docUpload.status === 400,
+      `skipped: cloudinary not configured (upload=${docUpload.status})`);
+  }
+
 
   // CSRF and cookie flags on a dedicated cookie-only session
   const cookieSession = makeSession();

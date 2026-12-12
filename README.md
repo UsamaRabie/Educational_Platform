@@ -147,5 +147,11 @@ CLOUDINARY_API_SECRET=your-api-secret
 
 ### حدود الخطة المجانية (Free plan)
 - الخطة المجانية: 25 credit شهرياً، وحجم الملف الواحد في التطبيق محدود بـ 10MB (multer).
-- **ملفات PDF/ZIP لا تُسلَّم افتراضياً** على الخطة المجانية: الرفع ينجح ويُعاد `publicId`، لكن فتح رابط الـ PDF يرجع `401 deny or ACL failure`. لتفعيل التسليم: **Settings → Security → "Allow delivery of PDF and ZIP files"**.
+- **تسليم ملفات PDF/ZIP**: على الخطة المجانية يكون مغلقاً افتراضياً، وأي رابط PDF يرجع `401 deny or ACL failure`. الخيار مفتوح الآن على حساب المشروع من **Settings → Security → "Allow delivery of PDF and ZIP files"**؛ أي حساب Cloudinary جديد يحتاج تفعيل نفس الخيار قبل أن تعمل شهادات الـ PDF.
 - الصور (PNG / JPEG / WebP) تعمل بدون أي تفعيل إضافي.
+
+### مستندات المعلمين مخزَّنة بشكل خاص (Cloudinary authenticated)
+- كل ملف يرفعه المعلم عبر `POST /api/upload` يُخزَّن كأصل **authenticated** في Cloudinary (`type: authenticated`)، أي أنه **بلا رابط عام**: لا يمكن فتح الملف من `res.cloudinary.com` بدون توقيع.
+- الاستجابة تحتوي `url: /api/upload/documents/<id>` وهذا هو الرابط الذي يُحفظ في ملف المعلم (`universityDegreeFile` / `coursesCertificatesFile` / `documents`) وليس رابط الملف نفسه.
+- `GET /api/upload/documents/:id` يتحقق من الهوية: صاحب الملف (المعلم الذي رفعه) أو المدير فقط يحصل على تحويل (302) إلى رابط موقَّع صالح لخمس دقائق؛ أي مستخدم آخر يرجع 403، وبدون تسجيل دخول يرجع 401. لإرجاع الرابط كـ JSON بدل التحويل: `?json=1`.
+- لتخزين صورة عامة (صورة الملف الشخصي) أرسل الحقل `purpose=avatar` مع نفس الطلب، فتعود بنفس السلوك القديم (رابط Cloudinary عام).
