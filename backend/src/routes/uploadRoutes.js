@@ -8,8 +8,6 @@ import { UploadedDocument } from '../models/UploadedDocument.js';
 
 const router = express.Router();
 
-const SIGNED_URL_TTL_SECONDS = 300;
-
 // Multer and the file filter report rejected files as errors; answer them as a
 // clear 400 instead of a server error.
 const singleFile = (req, res, next) => {
@@ -82,9 +80,10 @@ router.post('/', protect, authorize('teacher', 'admin'), singleFile, async (req,
 
 // @desc Fetch an uploaded document: owner or admin only
 // @route GET /api/upload/documents/:id
-// Answers with a 302 to a signed Cloudinary URL valid for a few minutes, or the
-// same URL as JSON with ?json=1. Anyone else gets 403, and the raw Cloudinary
-// asset cannot be opened without a signature at all.
+// Answers with a 302 to a signed Cloudinary URL, or the same URL as JSON with
+// ?json=1. Anyone else gets 403, and the raw Cloudinary asset cannot be opened
+// without a signature at all. The signed URL itself carries no expiry, so it is
+// only ever handed to a caller this route has authorized.
 router.get('/documents/:id', protect, async (req, res, next) => {
   try {
     if (!mongoose.isValidObjectId(req.params.id)) {
@@ -104,12 +103,10 @@ router.get('/documents/:id', protect, async (req, res, next) => {
       });
     }
 
-    const signedUrl = signedDeliveryUrl(document.publicId, document.resourceType, {
-      expiresInSeconds: SIGNED_URL_TTL_SECONDS,
-    });
+    const signedUrl = signedDeliveryUrl(document.publicId, document.resourceType);
 
     if (req.query.json === '1') {
-      return res.status(200).json({ success: true, url: signedUrl, expiresInSeconds: SIGNED_URL_TTL_SECONDS });
+      return res.status(200).json({ success: true, url: signedUrl });
     }
 
     return res.redirect(302, signedUrl);

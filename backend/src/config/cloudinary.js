@@ -60,23 +60,27 @@ export const uploadToCloudinary = async (filePath, folder = 'alm_platform', opti
 };
 
 /**
- * Short-lived signed delivery URL for an authenticated asset.
- * Anyone holding the URL can open it until it expires; without it the asset
- * cannot be fetched at all.
+ * Signed delivery URL for an authenticated asset.
+ *
+ * Without the signature the asset cannot be fetched at all. Note that a signed
+ * *delivery* URL carries no expiry: Cloudinary only supports expiring URLs
+ * through `private_download_url` (uncached, double bandwidth, download
+ * semantics) or token-based authentication on the account. So this URL is
+ * handed only to a caller the API has already authorized, and it must not be
+ * stored or shared. The API route is the access control: it re-checks who is
+ * asking on every request.
+ *
  * @param {string} publicId
  * @param {string} resourceType - image | raw | video
- * @param {{expiresInSeconds?: number}} options
  * @returns {string}
  */
-export const signedDeliveryUrl = (publicId, resourceType = 'image', options = {}) => {
-  const { expiresInSeconds = 300 } = options;
+export const signedDeliveryUrl = (publicId, resourceType = 'image') => {
   ensureCloudinaryConfig();
   return cloudinary.url(publicId, {
     type: 'authenticated',
     resource_type: resourceType || 'image',
     sign_url: true,
     secure: true,
-    expires_at: Math.floor(Date.now() / 1000) + expiresInSeconds,
   });
 };
 
