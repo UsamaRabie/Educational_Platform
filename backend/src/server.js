@@ -2,6 +2,7 @@ import express from 'express';
 import http from 'http';
 import { Server } from 'socket.io';
 import cors from 'cors';
+import cookieParser from 'cookie-parser';
 import dotenv from 'dotenv';
 import morgan from 'morgan';
 import helmet from 'helmet';
@@ -11,6 +12,7 @@ import { fileURLToPath } from 'url';
 import { assertStartupEnv, getClientOrigins } from './config/env.js';
 import { connectDB } from './config/db.js';
 import { errorHandler, notFound } from './middleware/errorHandler.js';
+import { csrfProtection } from './middleware/csrf.js';
 import { uploadDir } from './middleware/upload.js';
 import { setupSocketHandlers } from './sockets/socketHandler.js';
 
@@ -52,6 +54,8 @@ const io = new Server(server, {
   cors: {
     origin: allowedOrigins.length > 0 ? allowedOrigins : false,
     methods: ['GET', 'POST', 'PUT', 'DELETE'],
+    // The socket handshake authenticates with the httpOnly session cookie.
+    credentials: true,
   },
 });
 
@@ -78,6 +82,10 @@ app.use(
 );
 app.use(express.json({ limit: '1mb' }));
 app.use(express.urlencoded({ extended: true, limit: '1mb' }));
+app.use(cookieParser());
+
+// Cookie-authenticated state changes must echo the CSRF cookie (double submit).
+app.use(csrfProtection);
 if (process.env.NODE_ENV === 'development') {
   app.use(morgan('dev'));
 }

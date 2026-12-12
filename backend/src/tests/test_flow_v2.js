@@ -90,7 +90,14 @@ async function runVerification() {
 
     const futureDate = new Date();
     futureDate.setDate(futureDate.getDate() + 10 + Math.floor(Math.random() * 50));
-    const bookingDateStr = futureDate.toISOString().split('T')[0];
+    let bookingDateStr = futureDate.toISOString().split('T')[0];
+
+    // The blocked date this test sets for the teacher is 2026-12-31; the random
+    // booking date must never land on it, otherwise the test fails by chance.
+    if (bookingDateStr === '2026-12-31') {
+      futureDate.setDate(futureDate.getDate() + 1);
+      bookingDateStr = futureDate.toISOString().split('T')[0];
+    }
 
     const bookRes = await request(`${API_BASE}/bookings`, {
       method: 'POST',

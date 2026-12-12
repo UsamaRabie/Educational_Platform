@@ -6,83 +6,86 @@ const AuthContext = createContext();
 export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(null);
   const [profile, setProfile] = useState(null);
-  const [token, setToken] = useState(() => localStorage.getItem('alm_token') || null);
   const [loading, setLoading] = useState(true);
 
+  // The session is a pair of httpOnly cookies. On load we ask the API who we are;
+  // if the short-lived access token has expired, the interceptor renews it from
+  // the refresh cookie and retries.
   useEffect(() => {
-    const initAuth = async () => {
-      if (token) {
-        try {
-          const res = await axiosClient.get('/auth/me');
+    let cancelled = false;
+
+    const restoreSession = async () => {
+      try {
+        const res = await axiosClient.get('/auth/me');
+        if (!cancelled) {
           setUser(res.user);
           setProfile(res.profile);
-        } catch (err) {
-          console.error('Failed to restore session:', err.message);
-          logout();
         }
+      } catch (err) {
+        if (!cancelled) {
+          setUser(null);
+          setProfile(null);
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
       }
-      setLoading(false);
     };
 
-    initAuth();
-  }, [token]);
+    restoreSession();
+
+    const handleExpired = () => {
+      setUser(null);
+      setProfile(null);
+    };
+    window.addEventListener('alm:session-expired', handleExpired);
+
+    return () => {
+      cancelled = true;
+      window.removeEventListener('alm:session-expired', handleExpired);
+    };
+  }, []);
 
   const login = async (email, password) => {
     const res = await axiosClient.post('/auth/login', { email, password });
-    if (res.token) {
-      localStorage.setItem('alm_token', res.token);
-      setToken(res.token);
-      setUser(res.user);
-      setProfile(res.profile);
-    }
+    setUser(res.user);
+    setProfile(res.profile || null);
     return res;
   };
 
   const loginWithGoogle = async (googleData) => {
     const res = await axiosClient.post('/auth/google', googleData);
-    if (res.token) {
-      localStorage.setItem('alm_token', res.token);
-      setToken(res.token);
-      setUser(res.user);
-      setProfile(res.profile);
-    }
+    setUser(res.user);
+    setProfile(res.profile || null);
     return res;
   };
 
   const adminLogin = async (email, password) => {
     const res = await axiosClient.post('/auth/admin-login', { email, password });
-    if (res.token) {
-      localStorage.setItem('alm_token', res.token);
-      setToken(res.token);
-      setUser(res.user);
-      setProfile(res.profile || null);
-    }
+    setUser(res.user);
+    setProfile(res.profile || null);
     return res;
   };
 
   const register = async (formData) => {
     const res = await axiosClient.post('/auth/register', formData);
-    if (res.token) {
-      localStorage.setItem('alm_token', res.token);
-      setToken(res.token);
-      setUser(res.user);
-    }
+    setUser(res.user);
     return res;
   };
 
-  const logout = () => {
-    localStorage.removeItem('alm_token');
-    setToken(null);
+  const logout = async () => {
+    try {
+      await axiosClient.post('/auth/logout');
+    } catch (err) {
+      // Even if the call fails the local session is dropped.
+    }
     setUser(null);
     setProfile(null);
   };
 
   const refreshUser = async () => {
-    if (token) {
-      const res = await axiosClient.get('/auth/me');
-      setUser(res.user);
-      setProfile(res.profile);
-    }
+    const res = await axiosClient.get('/auth/me');
+    setUser(res.user);
+    setProfile(res.profile);
   };
 
   return (
@@ -90,7 +93,6 @@ export const AuthProvider = ({ children }) => {
       value={{
         user,
         profile,
-        token,
         loading,
         isAuthenticated: !!user,
         role: user?.role,

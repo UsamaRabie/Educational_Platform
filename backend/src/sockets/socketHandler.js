@@ -1,10 +1,24 @@
-import jwt from 'jsonwebtoken';
 import mongoose from 'mongoose';
 import { LiveSession } from '../models/LiveSession.js';
 import { Booking } from '../models/Booking.js';
-import { User } from '../models/User.js';
 import { completeLesson } from '../services/lessonCompletion.js';
-import { getJwtSecret } from '../config/env.js';
+import { resolveUserFromToken } from '../middleware/auth.js';
+
+const ACCESS_COOKIE = 'alm_access';
+
+// The access token can arrive three ways: the socket auth payload (scripts and
+// API clients), an Authorization header, or the httpOnly cookie the browser
+// already holds. Browsers send the cookie with the handshake, so the SPA never
+// has to touch the token itself.
+const accessTokenFromCookieHeader = (cookieHeader) => {
+  if (typeof cookieHeader !== 'string' || !cookieHeader) return null;
+  const match = cookieHeader
+    .split(';')
+    .map((part) => part.trim())
+    .find((part) => part.startsWith(`${ACCESS_COOKIE}=`));
+  if (!match) return null;
+  return decodeURIComponent(match.slice(ACCESS_COOKIE.length + 1));
+};
 
 const tokenFromHandshake = (socket) => {
   const authToken = socket.handshake.auth && socket.handshake.auth.token;
@@ -15,7 +29,7 @@ const tokenFromHandshake = (socket) => {
   if (typeof header === 'string' && header.startsWith('Bearer ')) {
     return header.split(' ')[1];
   }
-  return null;
+  return accessTokenFromCookieHeader(socket.handshake.headers && socket.handshake.headers.cookie);
 };
 
 export const setupSocketHandlers = (io) => {
@@ -29,8 +43,8 @@ export const setupSocketHandlers = (io) => {
       const token = tokenFromHandshake(socket);
       if (!token) return next(new Error('unauthorized'));
 
-      const decoded = jwt.verify(token, getJwtSecret());
-      const user = await User.findById(decoded.id).select('name role status avatar');
+      // Same checks as the HTTP API: valid token, live session, active account.
+      const user = await resolveUserFromToken(token);
       if (!user) return next(new Error('unauthorized'));
       if (user.status === 'suspended') return next(new Error('forbidden'));
 

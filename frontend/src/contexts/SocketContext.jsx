@@ -43,10 +43,10 @@ export const SocketProvider = ({ children }) => {
   const [unreadCount, setUnreadCount] = useState(0);
   const [activeToast, setActiveToast] = useState(null);
 
-  // Initialize Socket connection (authenticated with the signed-in user's token)
+  // Initialize Socket connection. The handshake carries the httpOnly session
+  // cookie, so the access token is never handled by JavaScript here.
   useEffect(() => {
-    const token = localStorage.getItem('alm_token');
-    if (!token) {
+    if (!user?._id) {
       setSocket(null);
       return undefined;
     }
@@ -60,7 +60,6 @@ export const SocketProvider = ({ children }) => {
     const socketInstance = io(socketUrl, {
       transports: ['websocket', 'polling'],
       withCredentials: true,
-      auth: { token },
       reconnection: true,
       reconnectionAttempts: 15,
       reconnectionDelay: 1000,
@@ -79,8 +78,21 @@ export const SocketProvider = ({ children }) => {
     return () => {
       socketInstance.disconnect();
     };
-    // Reconnect with the new token whenever the signed-in user changes.
+    // Re-handshake whenever the signed-in user changes; a renewed access token is
+    // picked up on the next connection attempt because it comes from the cookie.
   }, [user?._id]);
+
+  // After the access token is renewed the live socket re-handshakes, so the
+  // connection is bound to the current session and not to a revoked one.
+  useEffect(() => {
+    if (!socket) return undefined;
+    const reconnect = () => {
+      socket.disconnect();
+      socket.connect();
+    };
+    window.addEventListener('alm:session-refreshed', reconnect);
+    return () => window.removeEventListener('alm:session-refreshed', reconnect);
+  }, [socket]);
 
   // Request browser Web Notification permission
   useEffect(() => {

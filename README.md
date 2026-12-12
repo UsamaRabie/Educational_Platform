@@ -68,12 +68,13 @@
   - Recharts للرسوم البيانية التحليلية
   - Lucide React للأيقونات العصرية
   - Socket.IO-Client للاتصال الفوري
-  - Axios مع Interceptors لرموز JWT
+  - Axios مع Interceptors (تجديد الجلسة تلقائياً عند انتهاء التوكن)
 - **الخادم الخلفي (Backend):**
   - Node.js & Express.js (بنظام ES Modules)
   - MongoDB مع Mongoose للنماذج والربط المرجعي
   - Socket.IO لإشارات WebRTC والإشعارات الحية
   - JWT (JSON Web Tokens) & Bcryptjs للتشفير والتحقق من الهوية
+  - جلسة عبر كوكيز httpOnly: توكن وصول قصير العمر (`ACCESS_TOKEN_TTL`, افتراضياً 15 دقيقة) + توكن تجديد دوّار (`REFRESH_TOKEN_TTL_DAYS`, افتراضياً 7 أيام)، مع حماية CSRF (double submit). لا يُخزَّن أي توكن في localStorage، والسوكيت يصادق بكوكي الجلسة.
 - **نظام قواعد البيانات (MongoDB):**
   - مجموعات موحدة تشمل: `Users`, `TeacherProfiles`, `StudentProfiles`, `TeacherApplications`, `EducationalStages`, `Grades`, `Courses`, `PricingRules`, `Availability`, `Bookings`, `LiveSessions`, `TeacherWallets`, `FinancialTransactions`, `Payouts`, `Reviews`, `Notifications`, `PlatformSettings`, `AuditLogs`.
 
@@ -81,7 +82,7 @@
 
 ## 🔑 الحسابات الجاهزة للتجربة السريعة (Seed Demo Accounts)
 
-جميع الحسابات تستخدم كلمة المرور الموحدة: `password123`
+جميع الحسابات تستخدم كلمة المرور الموحدة: `password123` (في بيئة التطوير فقط؛ سكربت البيانات الأولية يرفض العمل في الإنتاج بدون `SEED_ADMIN_PASSWORD` و`SEED_DEMO_PASSWORD`)
 
 | الدور | البريد الإلكتروني | كلمة المرور | ملاحظات |
 |---|---|---|---|
