@@ -11,6 +11,8 @@ import {
   FileText,
   AlertTriangle,
   BookOpen,
+  Camera,
+  User,
 } from 'lucide-react';
 
 export const TeacherProfileEdit = () => {
@@ -32,6 +34,8 @@ export const TeacherProfileEdit = () => {
   const [bio, setBio] = useState('');
   const [experienceYears, setExperienceYears] = useState(5);
 
+  const [avatarUrl, setAvatarUrl] = useState('');
+  const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const [uploadingDegree, setUploadingDegree] = useState(false);
   const [uploadingCourses, setUploadingCourses] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -123,6 +127,32 @@ export const TeacherProfileEdit = () => {
     }
   };
 
+  // A profile photo is a public image, so it is uploaded with purpose=avatar:
+  // the API then returns the public Cloudinary URL instead of a private document.
+  const handleAvatarUpload = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    const formData = new FormData();
+    formData.append('file', file);
+    formData.append('purpose', 'avatar');
+
+    setUploadingAvatar(true);
+    try {
+      const res = await axiosClient.post('/upload', formData, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      });
+      if (!res?.url) throw new Error('لم يصل رابط الصورة من الخادم');
+      setAvatarUrl(res.url);
+      toast.success('تم رفع الصورة، اضغط حفظ لتثبيتها على ملفك');
+    } catch (err) {
+      toast.error(err.message || 'فشل رفع الصورة');
+    } finally {
+      setUploadingAvatar(false);
+      e.target.value = '';
+    }
+  };
+
   const toggleCourseSelection = (courseId) => {
     setSelectedCourses((prev) =>
       prev.includes(courseId) ? prev.filter((id) => id !== courseId) : [...prev, courseId]
@@ -143,6 +173,10 @@ export const TeacherProfileEdit = () => {
 
       const stagesSet = new Set();
       if (selectedStageId) stagesSet.add(selectedStageId);
+
+      if (avatarUrl && avatarUrl !== user?.avatar) {
+        await axiosClient.put('/auth/profile', { avatar: avatarUrl });
+      }
 
       const res = await axiosClient.put('/teachers/profile', {
         quadrupleName,
@@ -195,6 +229,38 @@ export const TeacherProfileEdit = () => {
       )}
 
       <form onSubmit={handleSave} className="bg-[#FFFFFF] rounded-2xl border border-[#E8E8E8] p-6 sm:p-8 shadow-sm space-y-5 text-xs">
+        {/* Profile photo */}
+        <div className="flex items-center gap-4 pb-5 border-b border-[#E8E8E8]">
+          <div className="w-20 h-20 rounded-2xl overflow-hidden bg-[#FAF3EA] border border-[#E8E8E8] flex items-center justify-center shrink-0">
+            {avatarUrl || user?.avatar ? (
+              <img
+                src={avatarUrl || user.avatar}
+                alt={user?.name || 'صورة المعلم'}
+                className="w-full h-full object-cover"
+                data-testid="avatar-preview"
+              />
+            ) : (
+              <User className="w-8 h-8 text-[#C8802E]" />
+            )}
+          </div>
+          <div className="space-y-1.5">
+            <span className="block font-bold text-[#111111]">الصورة الشخصية</span>
+            <p className="text-[11px] text-[#999999]">صورة واضحة تظهر للطلاب على كرت المعلم. PNG أو JPG حتى 10 ميجابايت.</p>
+            <label className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#FAF3EA] text-[#C8802E] border border-[#C8802E]/20 font-bold cursor-pointer hover:bg-[#C8802E] hover:text-white transition">
+              <Camera className="w-3.5 h-3.5" />
+              <span>{uploadingAvatar ? 'جاري الرفع...' : avatarUrl || user?.avatar ? 'تغيير الصورة' : 'رفع صورة'}</span>
+              <input
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                className="hidden"
+                onChange={handleAvatarUpload}
+                disabled={uploadingAvatar}
+                data-testid="avatar-input"
+              />
+            </label>
+          </div>
+        </div>
+
         {/* Quadruple Name */}
         <div>
           <label className="block text-[#111111] font-bold mb-1.5">
