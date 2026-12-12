@@ -215,11 +215,10 @@ export const LessonChatModal = ({ isOpen, onClose, booking, currentUser }) => {
                   className={`flex flex-col ${isMine ? 'items-start' : 'items-end'}`}
                 >
                   <div
-                    className={`max-w-[82%] px-4 py-2.5 rounded-2xl text-xs leading-relaxed shadow-xs ${
-                      isMine
+                    className={`max-w-[82%] px-4 py-2.5 rounded-2xl text-xs leading-relaxed shadow-xs ${isMine
                         ? 'bg-[#C8802E] text-white rounded-tr-xs'
                         : 'bg-white text-[#111111] border border-[#E8E8E8] rounded-tl-xs'
-                    }`}
+                      }`}
                   >
                     <p className="whitespace-pre-wrap break-words">{msg.message}</p>
                   </div>

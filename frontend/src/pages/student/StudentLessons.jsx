@@ -132,31 +132,28 @@ export const StudentLessons = () => {
         <div className="flex p-1 bg-white border border-[#E8E8E8] rounded-xl shadow-sm text-xs font-bold overflow-x-auto max-w-full no-scrollbar">
           <button
             onClick={() => setActiveTab('upcoming')}
-            className={`px-3 sm:px-4 py-2 rounded-lg transition shrink-0 ${
-              activeTab === 'upcoming'
+            className={`px-3 sm:px-4 py-2 rounded-lg transition shrink-0 ${activeTab === 'upcoming'
                 ? 'bg-[#C8802E] text-white shadow-sm'
                 : 'text-[#111111] hover:text-[#C8802E]'
-            }`}
+              }`}
           >
             {t('myUpcomingLessons')}
           </button>
           <button
             onClick={() => setActiveTab('completed')}
-            className={`px-3 sm:px-4 py-2 rounded-lg transition shrink-0 ${
-              activeTab === 'completed'
+            className={`px-3 sm:px-4 py-2 rounded-lg transition shrink-0 ${activeTab === 'completed'
                 ? 'bg-[#C8802E] text-white shadow-sm'
                 : 'text-[#111111] hover:text-[#C8802E]'
-            }`}
+              }`}
           >
             {t('myCompletedLessons')}
           </button>
           <button
             onClick={() => setActiveTab('all')}
-            className={`px-3 sm:px-4 py-2 rounded-lg transition shrink-0 ${
-              activeTab === 'all'
+            className={`px-3 sm:px-4 py-2 rounded-lg transition shrink-0 ${activeTab === 'all'
                 ? 'bg-[#C8802E] text-white shadow-sm'
                 : 'text-[#111111] hover:text-[#C8802E]'
-            }`}
+              }`}
           >
             جميع الحجوزات
           </button>
@@ -197,27 +194,26 @@ export const StudentLessons = () => {
                           {b.courseId?.name?.ar || b.courseId?.name || 'مقرر دراسي'}
                         </h3>
                         <span
-                          className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
-                            b.status === 'completed'
+                          className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold ${b.status === 'completed'
                               ? 'bg-[#EAF7ED] text-[#34A853] border border-[#34A853]/20'
                               : b.status === 'confirmed'
-                              ? 'bg-[#EAF7ED] text-[#34A853] border border-[#34A853]/20'
-                              : b.status === 'pending'
-                              ? 'bg-[#FAF3EA] text-[#C8802E] border border-[#C8802E]/20 animate-pulse'
-                              : b.status === 'in_progress'
-                              ? 'bg-[#FAF3EA] text-[#C8802E] font-bold animate-pulse'
-                              : 'bg-[#F7F7F7] text-[#999999]'
-                          }`}
+                                ? 'bg-[#EAF7ED] text-[#34A853] border border-[#34A853]/20'
+                                : b.status === 'pending'
+                                  ? 'bg-[#FAF3EA] text-[#C8802E] border border-[#C8802E]/20 animate-pulse'
+                                  : b.status === 'in_progress'
+                                    ? 'bg-[#FAF3EA] text-[#C8802E] font-bold animate-pulse'
+                                    : 'bg-[#F7F7F7] text-[#999999]'
+                            }`}
                         >
                           {b.status === 'pending'
                             ? 'بانتظار موافقة المعلم ⏳'
                             : b.status === 'confirmed'
-                            ? 'حجز مؤكد ومقبول ✓'
-                            : b.status === 'completed'
-                            ? 'مكتمل'
-                            : b.status === 'cancelled'
-                            ? 'ملغي'
-                            : b.status}
+                              ? 'حجز مؤكد ومقبول ✓'
+                              : b.status === 'completed'
+                                ? 'مكتمل'
+                                : b.status === 'cancelled'
+                                  ? 'ملغي'
+                                  : b.status}
                         </span>
                       </div>
 
@@ -264,11 +260,10 @@ export const StudentLessons = () => {
                     {(b.status === 'confirmed' || b.status === 'in_progress') && (
                       <button
                         onClick={() => navigate(`/live/room/${b.meetingRoomId}`)}
-                        className={`flex-1 md:flex-initial px-4 py-2.5 rounded-xl text-white text-xs font-bold shadow-sm flex items-center justify-center gap-1.5 transition ${
-                          b.status === 'in_progress'
+                        className={`flex-1 md:flex-initial px-4 py-2.5 rounded-xl text-white text-xs font-bold shadow-sm flex items-center justify-center gap-1.5 transition ${b.status === 'in_progress'
                             ? 'bg-[#34A853] hover:bg-[#2d9147]'
                             : 'bg-[#C8802E] hover:bg-[#B36E22]'
-                        }`}
+                          }`}
                       >
                         <Video className="w-4 h-4" />
                         <span>
@@ -292,11 +287,10 @@ export const StudentLessons = () => {
                       <button
                         onClick={() => setReviewBooking(b)}
                         disabled={b.hasReview}
-                        className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 transition ${
-                          b.hasReview
+                        className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 transition ${b.hasReview
                             ? 'bg-[#F7F7F7] text-[#999999] cursor-not-allowed'
                             : 'bg-[#C8802E] hover:bg-[#B36E22] text-white shadow-sm'
-                        }`}
+                          }`}
                       >
                         <Star className="w-4 h-4" />
                         <span>{b.hasReview ? 'تم التقييم' : t('rateTeacher')}</span>
@@ -341,11 +335,10 @@ export const StudentLessons = () => {
                         className="p-1 text-2xl transition hover:scale-125"
                       >
                         <Star
-                          className={`w-7 h-7 ${
-                            rating >= num
+                          className={`w-7 h-7 ${rating >= num
                               ? 'fill-[#C8802E] text-[#C8802E]'
                               : 'text-[#E8E8E8]'
-                          }`}
+                            }`}
                         />
                       </button>
                     ))}

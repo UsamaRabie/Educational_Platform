@@ -159,41 +159,37 @@ export const TeacherLessons = () => {
         <div className="flex p-1 bg-white border border-[#E8E8E8] rounded-xl shadow-sm text-xs font-bold gap-1 overflow-x-auto max-w-full no-scrollbar">
           <button
             onClick={() => setActiveTab('upcoming')}
-            className={`px-3 sm:px-3.5 py-2 rounded-lg transition shrink-0 ${
-              activeTab === 'upcoming'
+            className={`px-3 sm:px-3.5 py-2 rounded-lg transition shrink-0 ${activeTab === 'upcoming'
                 ? 'bg-[#C8802E] text-white shadow-sm'
                 : 'text-[#111111] hover:text-[#C8802E]'
-            }`}
+              }`}
           >
             {t('upcomingBookings')}
           </button>
           <button
             onClick={() => setActiveTab('pending')}
-            className={`px-3 sm:px-3.5 py-2 rounded-lg transition shrink-0 ${
-              activeTab === 'pending'
+            className={`px-3 sm:px-3.5 py-2 rounded-lg transition shrink-0 ${activeTab === 'pending'
                 ? 'bg-[#C8802E] text-white shadow-sm'
                 : 'text-[#111111] hover:text-[#C8802E]'
-            }`}
+              }`}
           >
             طلبات الحجز الجديدة ⏳
           </button>
           <button
             onClick={() => setActiveTab('completed')}
-            className={`px-3 sm:px-3.5 py-2 rounded-lg transition shrink-0 ${
-              activeTab === 'completed'
+            className={`px-3 sm:px-3.5 py-2 rounded-lg transition shrink-0 ${activeTab === 'completed'
                 ? 'bg-[#C8802E] text-white shadow-sm'
                 : 'text-[#111111] hover:text-[#C8802E]'
-            }`}
+              }`}
           >
             الدروس المكتملة
           </button>
           <button
             onClick={() => setActiveTab('all')}
-            className={`px-3 sm:px-3.5 py-2 rounded-lg transition shrink-0 ${
-              activeTab === 'all'
+            className={`px-3 sm:px-3.5 py-2 rounded-lg transition shrink-0 ${activeTab === 'all'
                 ? 'bg-[#C8802E] text-white shadow-sm'
                 : 'text-[#111111] hover:text-[#C8802E]'
-            }`}
+              }`}
           >
             جميع الحصص
           </button>
@@ -233,27 +229,26 @@ export const TeacherLessons = () => {
                           {b.courseId?.name?.ar || b.courseId?.name || 'مقرر دراسي'}
                         </h3>
                         <span
-                          className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
-                            b.status === 'completed'
+                          className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold ${b.status === 'completed'
                               ? 'bg-[#EAF7ED] text-[#34A853] border border-[#34A853]/20'
                               : b.status === 'confirmed'
-                              ? 'bg-[#EAF7ED] text-[#34A853] border border-[#34A853]/20'
-                              : b.status === 'pending'
-                              ? 'bg-[#FAF3EA] text-[#C8802E] border border-[#C8802E]/20 animate-pulse'
-                              : b.status === 'in_progress'
-                              ? 'bg-[#FAF3EA] text-[#C8802E] font-bold animate-pulse'
-                              : 'bg-[#F7F7F7] text-[#999999]'
-                          }`}
+                                ? 'bg-[#EAF7ED] text-[#34A853] border border-[#34A853]/20'
+                                : b.status === 'pending'
+                                  ? 'bg-[#FAF3EA] text-[#C8802E] border border-[#C8802E]/20 animate-pulse'
+                                  : b.status === 'in_progress'
+                                    ? 'bg-[#FAF3EA] text-[#C8802E] font-bold animate-pulse'
+                                    : 'bg-[#F7F7F7] text-[#999999]'
+                            }`}
                         >
                           {b.status === 'pending'
                             ? 'طلب حجز بانتظار موافقتك'
                             : b.status === 'confirmed'
-                            ? 'حجز مؤكد ومقبول'
-                            : b.status === 'completed'
-                            ? 'مكتمل ومودع'
-                            : b.status === 'cancelled'
-                            ? 'ملغي'
-                            : b.status}
+                              ? 'حجز مؤكد ومقبول'
+                              : b.status === 'completed'
+                                ? 'مكتمل ومودع'
+                                : b.status === 'cancelled'
+                                  ? 'ملغي'
+                                  : b.status}
                         </span>
                       </div>
 
@@ -329,11 +324,10 @@ export const TeacherLessons = () => {
                         <button
                           type="button"
                           onClick={() => navigate(`/live/room/${b.meetingRoomId}`)}
-                          className={`px-4 py-2.5 rounded-xl text-white text-xs font-bold shadow-sm flex items-center gap-1.5 transition ${
-                            b.status === 'in_progress'
+                          className={`px-4 py-2.5 rounded-xl text-white text-xs font-bold shadow-sm flex items-center gap-1.5 transition ${b.status === 'in_progress'
                               ? 'bg-[#34A853] hover:bg-[#2d9147]'
                               : 'bg-[#C8802E] hover:bg-[#B36E22]'
-                          }`}
+                            }`}
                         >
                           <Video className="w-4 h-4" />
                           <span>
@@ -379,8 +373,8 @@ export const TeacherLessons = () => {
           modalConfig?.action === 'complete'
             ? 'تأكيد اكتمال الدرس'
             : modalConfig?.action === 'reject'
-            ? 'تأكيد الاعتذار عن الحجز'
-            : 'تأكيد إلغاء الحجز'
+              ? 'تأكيد الاعتذار عن الحجز'
+              : 'تأكيد إلغاء الحجز'
         }
         message={modalConfig?.message}
         itemTitle={modalConfig?.title}
