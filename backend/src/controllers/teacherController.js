@@ -6,11 +6,14 @@ import { Booking } from '../models/Booking.js';
 import { Review } from '../models/Review.js';
 import { TeacherWallet } from '../models/TeacherWallet.js';
 import { Course } from '../models/Course.js';
-import { isValidObjectId } from '../middleware/validate.js';
+import { isValidObjectId, isTimeString, timeToMinutes } from '../middleware/validate.js';
 
 // Fields that are only for the teacher themselves and the admin panel:
 // date of birth and the uploaded degree / certificate documents.
 const PRIVATE_PROFILE_FIELDS = ['dateOfBirth', 'universityDegreeFile', 'coursesCertificatesFile', 'quadrupleName'];
+
+const MAX_SLOTS_PER_DAY = 24;
+const MAX_BLOCKED_DATES = 366;
 
 const ensureScheduleRows = async (teacherId) => {
   const existing = await Availability.find({ teacherId }).select('dayOfWeek').lean();
@@ -394,60 +397,93 @@ export const getTeacherAvailability = async (req, res, next) => {
 export const setTeacherAvailability = async (req, res, next) => {
   try {
     const teacherId = req.user._id;
-    const { schedules, blockedDates, dayOfWeek, slots } = req.body;
+    const { schedules, blockedDates, dayOfWeek, slots } = req.body || {};
+
+    const invalid = (message) => res.status(400).json({ success: false, message });
+
+    const parseDay = (value) => {
+      const day = Number(value);
+      return Number.isInteger(day) && day >= 0 && day <= 6 ? day : null;
+    };
+
+    // Slots are validated before anything is written: a published schedule is
+    // what students book against, so it must be a real, ordered HH:MM window.
+    const cleanSlots = (input) => {
+      if (input === undefined) return { ok: true, slots: undefined };
+      if (!Array.isArray(input)) return { ok: false, message: 'قائمة الأوقات غير صالحة / slots must be an array' };
+      if (input.length > MAX_SLOTS_PER_DAY) {
+        return { ok: false, message: `الحد الأقصى ${MAX_SLOTS_PER_DAY} موعداً في اليوم / Too many slots for one day` };
+      }
+
+      const cleaned = [];
+      for (const slot of input) {
+        if (!slot || typeof slot !== 'object') {
+          return { ok: false, message: 'موعد غير صالح / Invalid slot' };
+        }
+        if (!isTimeString(slot.startTime) || !isTimeString(slot.endTime)) {
+          return { ok: false, message: 'صيغة الوقت غير صالحة، استخدم HH:MM / Invalid time format, expected HH:MM' };
+        }
+        if (timeToMinutes(slot.endTime) <= timeToMinutes(slot.startTime)) {
+          return { ok: false, message: 'وقت النهاية يجب أن يكون بعد وقت البداية / End time must be after start time' };
+        }
+        cleaned.push({
+          startTime: slot.startTime,
+          endTime: slot.endTime,
+          isAvailable: slot.isAvailable !== false,
+        });
+      }
+      return { ok: true, slots: cleaned };
+    };
 
     // 1. If blockedDates is provided, sanitize and update across all teacher records
     if (blockedDates !== undefined) {
-      const sanitizedBlockedDates = (Array.isArray(blockedDates) ? blockedDates : [])
-        .filter(Boolean)
-        .map((d) => (d instanceof Date ? d : new Date(d)));
+      if (!Array.isArray(blockedDates) || blockedDates.length > MAX_BLOCKED_DATES) {
+        return invalid(`قائمة أيام الإجازة غير صالحة / Invalid blocked dates list (max ${MAX_BLOCKED_DATES})`);
+      }
 
-      await Availability.updateMany(
-        { teacherId },
-        { $set: { blockedDates: sanitizedBlockedDates } }
-      );
+      const sanitizedBlockedDates = blockedDates.map((value) => new Date(value));
+      if (sanitizedBlockedDates.some((date) => Number.isNaN(date.getTime()))) {
+        return invalid('تاريخ الإجازة غير صالح / Invalid blocked date');
+      }
+
+      await Availability.updateMany({ teacherId }, { $set: { blockedDates: sanitizedBlockedDates } });
     }
 
     // 2. If single day is provided
-    if (dayOfWeek !== undefined && slots !== undefined) {
-      const cleanSlots = (slots || [])
-        .filter((s) => s && s.startTime && s.endTime)
-        .map((s) => ({
-          startTime: s.startTime.trim(),
-          endTime: s.endTime.trim(),
-          isAvailable: s.isAvailable !== false,
-        }));
+    if (dayOfWeek !== undefined || slots !== undefined) {
+      const day = parseDay(dayOfWeek);
+      if (day === null) {
+        return invalid('يوم الأسبوع غير صالح / dayOfWeek must be a whole number from 0 to 6');
+      }
+
+      const parsed = cleanSlots(slots);
+      if (!parsed.ok) return invalid(parsed.message);
 
       await Availability.findOneAndUpdate(
-        { teacherId, dayOfWeek: Number(dayOfWeek) },
-        {
-          teacherId,
-          dayOfWeek: Number(dayOfWeek),
-          slots: cleanSlots,
-        },
-        { upsert: true, new: true }
+        { teacherId, dayOfWeek: day },
+        { teacherId, dayOfWeek: day, slots: parsed.slots || [] },
+        { upsert: true, new: true, runValidators: true }
       );
     }
 
     // 3. If array of schedules is provided
-    if (Array.isArray(schedules)) {
+    if (schedules !== undefined) {
+      if (!Array.isArray(schedules)) {
+        return invalid('جدول المواعيد غير صالح / schedules must be an array');
+      }
+
       for (const item of schedules) {
-        const cleanSlots = (item.slots || [])
-          .filter((s) => s && s.startTime && s.endTime)
-          .map((s) => ({
-            startTime: s.startTime.trim(),
-            endTime: s.endTime.trim(),
-            isAvailable: s.isAvailable !== false,
-          }));
+        const day = parseDay(item?.dayOfWeek);
+        if (day === null) {
+          return invalid('يوم الأسبوع غير صالح / dayOfWeek must be a whole number from 0 to 6');
+        }
+        const parsed = cleanSlots(item.slots);
+        if (!parsed.ok) return invalid(parsed.message);
 
         await Availability.findOneAndUpdate(
-          { teacherId, dayOfWeek: Number(item.dayOfWeek) },
-          {
-            teacherId,
-            dayOfWeek: Number(item.dayOfWeek),
-            slots: cleanSlots,
-          },
-          { upsert: true, new: true }
+          { teacherId, dayOfWeek: day },
+          { teacherId, dayOfWeek: day, slots: parsed.slots || [] },
+          { upsert: true, new: true, runValidators: true }
         );
       }
     }

@@ -6,6 +6,10 @@ import { calculateLessonPrice } from '../services/pricingEngine.js';
 import { logAudit } from '../services/auditService.js';
 import { completeLesson, COMPLETABLE_BOOKING_STATUSES } from '../services/lessonCompletion.js';
 import { TeacherProfile } from '../models/TeacherProfile.js';
+import { Course } from '../models/Course.js';
+import { Grade } from '../models/Grade.js';
+import { EducationalStage } from '../models/EducationalStage.js';
+import { User } from '../models/User.js';
 import { isValidObjectId, isTimeString, timeToMinutes, parseDateOnly } from '../middleware/validate.js';
 
 const LESSON_DURATION_MINUTES = 60;
@@ -63,9 +67,49 @@ export const createBooking = async (req, res, next) => {
       });
     }
 
-    // The teacher must exist, be an approved teacher, and be active.
-    const teacherProfile = await TeacherProfile.findOne({ userId: teacherId }).select('isApproved');
-    if (!teacherProfile || !teacherProfile.isApproved) {
+    // The course and grade must belong to the requested stage, otherwise the
+    // price could be taken from an unrelated (cheaper) stage.
+    const [stage, course, grade] = await Promise.all([
+      EducationalStage.findById(stageId).select('_id'),
+      Course.findById(courseId).select('stageId'),
+      gradeId ? Grade.findById(gradeId).select('stageId') : Promise.resolve(null),
+    ]);
+
+    if (!stage || !course) {
+      return res.status(400).json({
+        success: false,
+        message: 'المرحلة أو المقرر غير موجود / Unknown stage or course',
+      });
+    }
+
+    if (String(course.stageId) !== String(stageId)) {
+      return res.status(400).json({
+        success: false,
+        message: 'المقرر لا ينتمي إلى هذه المرحلة / The course does not belong to this stage',
+      });
+    }
+
+    if (gradeId && (!grade || String(grade.stageId) !== String(stageId))) {
+      return res.status(400).json({
+        success: false,
+        message: 'الصف لا ينتمي إلى هذه المرحلة / The grade does not belong to this stage',
+      });
+    }
+
+    // The teacher must exist, be an approved teacher, and their account must be
+    // active (a suspended teacher cannot receive new bookings).
+    const [teacherProfile, teacherAccount] = await Promise.all([
+      TeacherProfile.findOne({ userId: teacherId }).select('isApproved'),
+      User.findById(teacherId).select('role status'),
+    ]);
+
+    if (
+      !teacherProfile ||
+      !teacherProfile.isApproved ||
+      !teacherAccount ||
+      teacherAccount.role !== 'teacher' ||
+      teacherAccount.status !== 'active'
+    ) {
       return res.status(403).json({
         success: false,
         message: 'هذا المعلم غير متاح للحجز حالياً / This teacher is not available for booking',
@@ -263,31 +307,47 @@ export const getBookingById = async (req, res, next) => {
 export const cancelBooking = async (req, res, next) => {
   try {
     const { reason } = req.body;
-    const booking = await Booking.findById(req.params.id);
+    const existing = await Booking.findById(req.params.id);
 
-    if (!booking) {
+    if (!existing) {
       return res.status(404).json({ success: false, message: 'Booking not found' });
     }
 
-    if (!isBookingParty(booking, req.user)) {
+    if (!isBookingParty(existing, req.user)) {
       return res.status(403).json({
         success: false,
         message: 'غير مصرح لك بإلغاء هذا الحجز / You are not authorized to cancel this booking',
       });
     }
 
-    if (booking.status === 'completed' || booking.status === 'cancelled') {
+    if (existing.status === 'completed' || existing.status === 'cancelled') {
       return res.status(400).json({
         success: false,
         message: 'لا يمكن إلغاء درس مكتمل أو ملغي مسبقاً / Cannot cancel a completed or already cancelled lesson',
       });
     }
 
-    booking.status = 'cancelled';
-    booking.cancellationReason = reason || 'تم الإلغاء من قبل المستخدم';
-    booking.cancelledBy = req.user._id;
-    booking.cancelledAt = new Date();
-    await booking.save();
+    // Single conditional transition: a concurrent complete cannot be overwritten
+    // (and a lesson that was just completed can no longer be cancelled).
+    const booking = await Booking.findOneAndUpdate(
+      { _id: existing._id, status: { $in: COMPLETABLE_BOOKING_STATUSES } },
+      {
+        $set: {
+          status: 'cancelled',
+          cancellationReason: reason || 'تم الإلغاء من قبل المستخدم',
+          cancelledBy: req.user._id,
+          cancelledAt: new Date(),
+        },
+      },
+      { new: true }
+    );
+
+    if (!booking) {
+      return res.status(409).json({
+        success: false,
+        message: 'تم تغيير حالة الحجز من طلب آخر / The booking status was changed by another request',
+      });
+    }
 
     // Notify the other party
     const notifyRecipient = String(booking.studentId) === String(req.user._id) ? booking.teacherId : booking.studentId;
@@ -406,16 +466,13 @@ export const acceptBooking = async (req, res, next) => {
       return res.status(400).json({ success: false, message: 'معرّف الحجز غير صالح / Invalid booking id' });
     }
 
-    const booking = await Booking.findById(req.params.id)
-      .populate('studentId', 'name avatar email phone')
-      .populate('teacherId', 'name avatar email phone')
-      .populate('courseId', 'name code');
+    const existing = await Booking.findById(req.params.id).select('studentId teacherId status');
 
-    if (!booking) {
+    if (!existing) {
       return res.status(404).json({ success: false, message: 'طلب الحجز غير موجود / Booking not found' });
     }
 
-    const isTeacher = String(booking.teacherId._id) === String(req.user._id);
+    const isTeacher = String(existing.teacherId) === String(req.user._id);
     const isAdmin = req.user.role === 'admin';
 
     if (!isTeacher && !isAdmin) {
@@ -425,15 +482,23 @@ export const acceptBooking = async (req, res, next) => {
       });
     }
 
-    if (booking.status !== 'pending') {
+    const accepted = await Booking.findOneAndUpdate(
+      { _id: existing._id, status: 'pending' },
+      { $set: { status: 'confirmed' } },
+      { new: true }
+    );
+
+    if (!accepted) {
       return res.status(400).json({
         success: false,
         message: 'لا يمكن قبول طلب حجز غير معلق / Booking is not pending',
       });
     }
 
-    booking.status = 'confirmed';
-    await booking.save();
+    const booking = await Booking.findById(accepted._id)
+      .populate('studentId', 'name avatar email phone')
+      .populate('teacherId', 'name avatar email phone')
+      .populate('courseId', 'name code');
 
     // Ensure LiveSession room exists
     let session = await LiveSession.findOne({ bookingId: booking._id });
@@ -494,16 +559,13 @@ export const rejectBooking = async (req, res, next) => {
     }
 
     const { reason } = req.body;
-    const booking = await Booking.findById(req.params.id)
-      .populate('studentId', 'name avatar email phone')
-      .populate('teacherId', 'name avatar email phone')
-      .populate('courseId', 'name code');
+    const existing = await Booking.findById(req.params.id).select('studentId teacherId status');
 
-    if (!booking) {
+    if (!existing) {
       return res.status(404).json({ success: false, message: 'طلب الحجز غير موجود / Booking not found' });
     }
 
-    const isTeacher = String(booking.teacherId._id) === String(req.user._id);
+    const isTeacher = String(existing.teacherId) === String(req.user._id);
     const isAdmin = req.user.role === 'admin';
 
     if (!isTeacher && !isAdmin) {
@@ -513,18 +575,30 @@ export const rejectBooking = async (req, res, next) => {
       });
     }
 
-    if (booking.status !== 'pending') {
+    const rejected = await Booking.findOneAndUpdate(
+      { _id: existing._id, status: 'pending' },
+      {
+        $set: {
+          status: 'cancelled',
+          cancellationReason: reason || 'اعتذار المعلم عن الموعد',
+          cancelledBy: req.user._id,
+          cancelledAt: new Date(),
+        },
+      },
+      { new: true }
+    );
+
+    if (!rejected) {
       return res.status(400).json({
         success: false,
         message: 'لا يمكن رفض طلب حجز تم تأكيده أو إلغاؤه مسبقاً',
       });
     }
 
-    booking.status = 'cancelled';
-    booking.cancellationReason = reason || 'اعتذار المعلم عن الموعد';
-    booking.cancelledBy = req.user._id;
-    booking.cancelledAt = new Date();
-    await booking.save();
+    const booking = await Booking.findById(rejected._id)
+      .populate('studentId', 'name avatar email phone')
+      .populate('teacherId', 'name avatar email phone')
+      .populate('courseId', 'name code');
 
     // Notify Student
     const notif = await Notification.create({
